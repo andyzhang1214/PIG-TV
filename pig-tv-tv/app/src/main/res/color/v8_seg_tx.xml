@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    分段胶囊字色：
+      selected → 琥珀底上的深字
+      focused  → 行获焦（白底）时未选中的那一档也得转深，否则白底浅字看不见
+      默认     → 次级白
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true" android:color="#FF141006" />
+    <item android:state_activated="true" android:color="#FF141006" />
+    <item android:color="#8CFFFFFF" />
+</selector>

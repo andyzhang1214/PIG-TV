@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    设置行标题：行获焦时整块变白底，标题必须转深色。
+    之前这里写的是主题的固定色（浅字），白底白字等于整行文字消失 —— 只有图标因为
+    开了 duplicateParentState 才跟着反色，看起来像「标题被吞了」。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="#FF141006" />
+    <item android:color="?attr/uiText" />
+</selector>

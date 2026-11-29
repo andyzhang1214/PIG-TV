@@ -55,7 +55,7 @@ public class TxtSubscribe {
                     String logo = cleanLogo(getStrOrNull(LOGO_PATTERN, line));
                     // 此时再读取一行，就是对应的 url 链接了
                     String next = bufferedReader.readLine();
-                    String url = next == null ? "" : next.trim();
+                    String url = next == null ? "" : normalizeUrl(next.trim());
                     // 有的源会把失效线路用 # 注释掉、或者 EXTINF 后面跟的是 #EXTVLCOPT
                     // 这类参数行：这种「地址」不是能播的 URL，照收只会在播放页多一条
                     // 必挂的线路，换源时还要在它身上白等一次超时。
@@ -107,12 +107,36 @@ public class TxtSubscribe {
         return s.length() > 512 ? "" : s;
     }
 
-    /** 能交给播放器的地址：http(s)、rtsp、rtmp。其它一律不进线路表 */
+    /**
+     * 能交给播放器的地址：http(s)、rtsp、rtmp，以及运营商 IPTV 的 udp / rtp 组播。
+     *
+     * <p>组播这一条是后来补的：以前只放行 http 系，运营商直接给的
+     * {@code udp://239.x.x.x:1234} 在解析阶段就被当脏数据丢掉，用户导进去一个台都不剩。
+     * 播放侧由 MulticastUdpDataSource 接管，这里只负责让地址通过。
+     */
     private static boolean isPlayableUrl(String url) {
         if (url == null || url.isEmpty()) return false;
         String u = url.toLowerCase();
         return u.startsWith("http://") || u.startsWith("https://")
-                || u.startsWith("rtsp://") || u.startsWith("rtmp://");
+                || u.startsWith("rtsp://") || u.startsWith("rtmp://")
+                || u.startsWith("udp://") || u.startsWith("rtp://");
+    }
+
+    /**
+     * 地址归一化：把 {@code udp://@239.1.1.1:1234} 里的 {@code @} 去掉。
+     *
+     * <p>{@code @} 是播放器圈沿用 VLC 的写法，意思是「监听这个组播地址」，
+     * 不是主机名的一部分。在这里统一剥掉，后面探流、播放、显示都不用再特殊处理。
+     * 其它协议的地址原样返回。
+     */
+    private static String normalizeUrl(String url) {
+        if (url == null) return "";
+        String s = url.trim();
+        String lower = s.toLowerCase();
+        if ((lower.startsWith("udp://@") || lower.startsWith("rtp://@"))) {
+            return s.substring(0, 6) + s.substring(7);
+        }
+        return s;
     }
 
     /**
@@ -214,8 +238,10 @@ public class TxtSubscribe {
                         } else {
                             String trim2 = split[0].trim();
                             for (String str2 : split[1].trim().split("#")) {
-                                String trim3 = str2.trim();
-                                if (!trim3.isEmpty() && (trim3.startsWith("http") || trim3.startsWith("rtsp") || trim3.startsWith("rtmp"))) {
+                                // 同一行的多条线路用 # 分隔；这里跟 m3u 分支共用同一套判断，
+                                // 免得两边白名单各写一份、加了协议只改一处
+                                String trim3 = normalizeUrl(str2.trim());
+                                if (!trim3.isEmpty() && isPlayableUrl(trim3)) {
                                     Channel ch = linkedHashMap3.get(trim2);
                                     if (ch == null) {
                                         ch = new Channel();

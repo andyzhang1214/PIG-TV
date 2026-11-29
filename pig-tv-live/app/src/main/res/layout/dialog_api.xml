@@ -72,12 +72,12 @@
                     android:layout_marginEnd="@dimen/vs_5"
                     android:layout_marginRight="@dimen/vs_5"
                     android:layout_weight="1"
-                    android:background="@drawable/shape_setting_model_focus"
+                    android:background="@drawable/v8_api_pill_bg"
                     android:ellipsize="end"
                     android:focusable="true"
                     android:gravity="center"
                     android:singleLine="true"
-                    android:textColor="@color/color_FFFFFF"
+                    android:textColor="@color/v8_flt_pill_tx"
                     android:textSize="@dimen/ts_18"
                     tools:text="盒子迷·饭太硬" />
 
@@ -88,12 +88,12 @@
                     android:layout_marginEnd="@dimen/vs_5"
                     android:layout_marginRight="@dimen/vs_5"
                     android:layout_weight="1"
-                    android:background="@drawable/shape_setting_model_focus"
+                    android:background="@drawable/v8_api_pill_bg"
                     android:ellipsize="end"
                     android:focusable="true"
                     android:gravity="center"
                     android:singleLine="true"
-                    android:textColor="@color/color_FFFFFF"
+                    android:textColor="@color/v8_flt_pill_tx"
                     android:textSize="@dimen/ts_18"
                     tools:text="liucn 综合" />
 
@@ -102,12 +102,12 @@
                     android:layout_width="0dp"
                     android:layout_height="@dimen/vs_45"
                     android:layout_weight="1"
-                    android:background="@drawable/shape_setting_model_focus"
+                    android:background="@drawable/v8_api_pill_bg"
                     android:ellipsize="end"
                     android:focusable="true"
                     android:gravity="center"
                     android:singleLine="true"
-                    android:textColor="@color/color_FFFFFF"
+                    android:textColor="@color/v8_flt_pill_tx"
                     android:textSize="@dimen/ts_18"
                     tools:text="盒子迷·禁止贩卖" />
             </LinearLayout>
@@ -198,7 +198,7 @@
                     android:layout_height="@dimen/vs_45"
                     android:layout_marginStart="@dimen/vs_6"
                     android:layout_marginLeft="@dimen/vs_6"
-                    android:background="@drawable/shape_setting_model_focus"
+                    android:background="@drawable/v8_api_pill_bg"
                     android:focusable="true"
                     android:gravity="center"
                     android:orientation="horizontal">
@@ -206,8 +206,10 @@
                     <ImageView
                         android:layout_width="@dimen/vs_25"
                         android:layout_height="@dimen/vs_25"
+                        android:duplicateParentState="true"
                         android:focusable="false"
-                        android:src="@drawable/hm_history" />
+                        android:src="@drawable/hm_history"
+                        android:tint="@color/v8_set_ico_tint" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -297,7 +299,7 @@
                     android:layout_height="@dimen/vs_45"
                     android:layout_marginStart="@dimen/vs_6"
                     android:layout_marginLeft="@dimen/vs_6"
-                    android:background="@drawable/shape_setting_model_focus"
+                    android:background="@drawable/v8_api_pill_bg"
                     android:focusable="true"
                     android:gravity="center"
                     android:orientation="horizontal">
@@ -305,8 +307,10 @@
                     <ImageView
                         android:layout_width="@dimen/vs_25"
                         android:layout_height="@dimen/vs_25"
+                        android:duplicateParentState="true"
                         android:focusable="false"
-                        android:src="@drawable/hm_history" />
+                        android:src="@drawable/hm_history"
+                        android:tint="@color/v8_set_ico_tint" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -358,34 +362,32 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/vs_15"
+                android:gravity="end"
                 android:orientation="horizontal">
 
                 <TextView
                     android:id="@+id/storagePermission"
-                    android:layout_width="wrap_content"
+                    android:layout_width="@dimen/vs_160"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:layout_weight="1"
-                    android:background="@drawable/button_dialog_main"
+                    android:background="@drawable/v8_api_btn_bg"
                     android:focusable="true"
                     android:gravity="center"
                     android:padding="@dimen/vs_10"
                     android:text="存储权限"
-                    android:textColor="@color/color_FFFFFF"
+                    android:textColor="@color/v8_api_btn_tx"
                     android:textSize="@dimen/ts_20" />
 
                 <TextView
                     android:id="@+id/inputSubmit"
-                    android:layout_width="@dimen/vs_140"
+                    android:layout_width="@dimen/vs_200"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center"
                     android:layout_marginLeft="@dimen/vs_10"
-                    android:background="@drawable/button_dialog_main"
+                    android:background="@drawable/v8_api_btn_bg"
                     android:focusable="true"
                     android:gravity="center"
                     android:padding="@dimen/vs_10"
                     android:text="保存并生效"
-                    android:textColor="@color/color_FFFFFF"
+                    android:textColor="@color/v8_api_btn_tx"
                     android:textSize="@dimen/ts_20" />
             </LinearLayout>
 

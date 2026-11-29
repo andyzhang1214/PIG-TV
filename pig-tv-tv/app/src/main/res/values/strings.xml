@@ -312,7 +312,7 @@
     <string name="v8_collect">收藏</string>
     <string name="v8_collected">已收藏</string>
     <string name="v8_hero_desc_default">按 OK 看详情 · 长按卡片可全站搜索这部剧</string>
-    <string name="v8_setting_title">配置中心</string>
+    <string name="v8_setting_title">设置</string>
     <string name="v8_sec_api">接口</string>
     <string name="v8_sec_play">播放</string>
     <string name="v8_sec_display">显示</string>
@@ -392,4 +392,6 @@
     <string name="v8_live_btn_player">进入播放器</string>
     <string name="v8_live_btn_retry">重新读取</string>
 
+    <string name="v8_setting_hint">← → 改值 · OK 切换 · BACK 返回</string>
+    <string name="v8_setting_meta">%1$d 组 · %2$d 项</string>
 </resources>

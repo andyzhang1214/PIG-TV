@@ -2,19 +2,19 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true" android:state_pressed="true">
         <shape>
-            <corners android:radius="@dimen/vs_5" />
+            <corners android:radius="@dimen/v8_btn_radius" />
             <solid android:color="?attr/color_theme_dark_70" />
         </shape>
     </item>
     <item android:state_focused="false" android:state_pressed="true">
         <shape>
-            <corners android:radius="@dimen/vs_5" />
+            <corners android:radius="@dimen/v8_btn_radius" />
             <solid android:color="?attr/color_theme_dark_70" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape>
-            <corners android:radius="@dimen/vs_5" />
+            <corners android:radius="@dimen/v8_btn_radius" />
             <solid android:color="?attr/color_theme_dark_70" />
 	    <!--添加选中外边框-->
 	    <stroke android:width="2mm" android:color="@android:color/white" />
@@ -22,7 +22,7 @@
     </item>
     <item android:state_focused="false" android:state_pressed="false">
         <shape>
-            <corners android:radius="@dimen/vs_5" />
+            <corners android:radius="@dimen/v8_btn_radius" />
             <solid android:color="@color/color_000000_60" />
         </shape>
     </item>

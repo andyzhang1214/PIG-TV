@@ -1,20 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<!-- 配置弹窗输入框底：焦点态整块描边（原来只有一条细下划线，电视上坐远了看不出焦点在哪） -->
+<!--
+    配置弹窗输入框底：
+      焦点 → 提亮底 + 1.6mm 白描边（输入框里是白字，不能反白，只能用「亮描边」表示焦点）
+      默认 → 6% 白底 + 极淡描边
+    红色描边是旧主题残留，已随整体改白。
+-->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
 
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <corners android:radius="@dimen/vs_5" />
-            <stroke android:width="@dimen/vs_2" android:color="@color/color_theme" />
-            <solid android:color="#33FFFFFF" />
+            <corners android:radius="12mm" />
+            <stroke android:width="1.6mm" android:color="#E6FFFFFF" />
+            <solid android:color="#26FFFFFF" />
         </shape>
     </item>
 
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="@dimen/vs_5" />
-            <stroke android:width="@dimen/vs_1" android:color="#33FFFFFF" />
+            <corners android:radius="12mm" />
+            <stroke android:width="0.8mm" android:color="#2EFFFFFF" />
             <solid android:color="#0DFFFFFF" />
         </shape>
     </item>

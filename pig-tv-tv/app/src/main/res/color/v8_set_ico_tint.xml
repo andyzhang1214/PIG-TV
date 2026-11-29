@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 设置行图标：常态次级白，行获焦（底色变白）时转成近黑 —— 点播端只有深色主题，直接写色值 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="#FF0A0908" />
+    <item android:color="#8CFFFFFF" />
+</selector>

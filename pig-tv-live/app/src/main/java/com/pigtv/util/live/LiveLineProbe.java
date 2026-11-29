@@ -184,6 +184,19 @@ public final class LiveLineProbe {
         return scoreOf(url) - FailBackoff.failsOf(url) * 25.0;
     }
 
+    /**
+     * 最近一次实测的首字节耗时（毫秒）。没测过、判死、或者地址不是 http 的一律返回 -1。
+     *
+     * <p>给详情面板显示用：用户换线时最需要的是「这条线有多快」这个结论，
+     * 而不是再点一次测速按钮等一轮。
+     */
+    public static long lastDelayMs(@Nullable String url) {
+        if (url == null) return -1;
+        Score s = SCORES.get(url);
+        if (s == null || s.dead) return -1;
+        return s.delay;
+    }
+
     /** 这个频道有没有值得信任的测速结果（决定要不要在后台再测一轮） */
     public static boolean hasFreshScores(@Nullable List<String> urls) {
         if (urls == null || urls.isEmpty()) return false;
@@ -237,6 +250,14 @@ public final class LiveLineProbe {
         final CountDownLatch latch = new CountDownLatch(urls.size());
 
         for (final String u : urls) {
+            // 组播 / RTSP / RTMP 没法用 HTTP 探速：OkHttp 连 URL 都解析不了（HttpUrl.parse 返回 null，
+            // Request.Builder.url() 会直接抛异常）。这类线直接跳过——
+            // 不记失败、不写分数，排序时按「没测过」参与，仍然能被正常选中播放。
+            // 注意必须 countDown，否则下面 await 会白等满一个预算周期。
+            if (!isHttpUrl(u)) {
+                latch.countDown();
+                continue;
+            }
             POOL.execute(new Runnable() {
                 @Override
                 public void run() {
@@ -274,6 +295,13 @@ public final class LiveLineProbe {
                         s.speed, s.delay, s.placeholder ? "/AD" : ""));
         }
         Log.i(TAG, "probe done" + sb);
+    }
+
+    /** 只有 http(s) 能用 OkHttp 探速；udp/rtp/rtsp/rtmp 一律不参与测速 */
+    private static boolean isHttpUrl(String url) {
+        if (url == null) return false;
+        String u = url.trim().toLowerCase(Locale.ROOT);
+        return u.startsWith("http://") || u.startsWith("https://");
     }
 
     private static Score measure(String url) {

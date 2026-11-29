@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 设置行下方那句灰字：白底上用 60% 深色，仍然比标题弱一档 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="#99141006" />
+    <item android:color="?attr/uiTextSub" />
+</selector>

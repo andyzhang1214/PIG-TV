@@ -114,6 +114,21 @@
                     android:textSize="@dimen/v8_live_dlg_row_tx"
                     tools:text="分组 · 央视频道" />
 
+                <!-- 线路状态：协议 + 最近一次测速的首帧耗时。
+                     用户换线时最想知道的是「哪条快」，而不是这条地址长什么样，
+                     所以单独占一行、只放结论。没有测速数据时写「未测速」，不留空行。 -->
+                <TextView
+                    android:id="@+id/tvLineStat"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/v8_live_dlg_row_gap"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textColor="?attr/uiTextSub"
+                    android:textSize="@dimen/v8_live_dlg_row_tx"
+                    tools:text="组播 · 首帧 320ms" />
+
                 <!-- 地址：单行、中间省略。它是「排查能不能播」时唯一有用的东西，
                      又几乎必然长到放不下，所以不折行 —— 折成三行会把按钮挤出面板 -->
                 <TextView

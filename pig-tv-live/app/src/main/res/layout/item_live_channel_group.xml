@@ -21,7 +21,8 @@
         android:shadowDy="0"
         android:shadowRadius="2"
         android:singleLine="true"
-        android:textColor="@android:color/white"
+        android:textColor="@color/v8_row_title_tx"
+        android:duplicateParentState="true"
         android:textSize="24mm"
         android:textStyle="bold" />
 </LinearLayout>

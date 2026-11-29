@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    播放页侧栏（频道列表 / 播放设置）的条目字色。
+      focused  → 焦点整块反白，字必须转深
+      selected → 当前生效的那一条（当前源 / 当前解码），走强调色
+      默认     → 浅字
+    以前这两个列表是 Java 里 setTextColor(Color.WHITE) 写死的，焦点底一改成白，
+    字就跟着没了 —— 所以这里把颜色交回资源，Java 只负责 setSelected。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="#FF141006" />
+    <item android:state_selected="true" android:color="?attr/uiTextAccent" />
+    <item android:color="?attr/uiText" />
+</selector>

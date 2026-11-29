@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    接口配置弹窗里的胶囊底板（推荐源 / 历史按钮），和筛选胶囊同一套三态语言：
+      focused  → 整块反白（焦点永远最亮）
+      selected → 当前正在生效的那个源，半透明白底 + 1mm 白描边
+      默认     → 8% 白底
+    圆角用 v8_btn_radius，45mm 高的胶囊自动被裁成药丸。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFFFFFFF" />
+            <corners android:radius="@dimen/v8_btn_radius" />
+        </shape>
+    </item>
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <solid android:color="#2EFFFFFF" />
+            <stroke
+                android:width="1mm"
+                android:color="#CCFFFFFF" />
+            <corners android:radius="@dimen/v8_btn_radius" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#12FFFFFF" />
+            <corners android:radius="@dimen/v8_btn_radius" />
+        </shape>
+    </item>
+</selector>

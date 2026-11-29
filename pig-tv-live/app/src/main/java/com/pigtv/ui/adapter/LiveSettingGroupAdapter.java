@@ -1,12 +1,10 @@
 package com.pigtv.ui.adapter;
 
-import android.graphics.Color;
 import android.widget.TextView;
 
 import com.chad.library.adapter.base.BaseQuickAdapter;
 import com.chad.library.adapter.base.BaseViewHolder;
 import com.pigtv.R;
-import com.pigtv.base.BaseActivity;
 import com.pigtv.bean.LiveSettingGroup;
 
 import java.util.ArrayList;
@@ -28,14 +26,8 @@ public class LiveSettingGroupAdapter extends BaseQuickAdapter<LiveSettingGroup, 
     protected void convert(BaseViewHolder holder, LiveSettingGroup group) {
         TextView tvGroupName = holder.getView(R.id.tvSettingGroupName);
         tvGroupName.setText(group.getGroupName());
-        int groupIndex = group.getGroupIndex();
-        if (groupIndex == selectedGroupIndex && groupIndex != focusedGroupIndex) {
-            // takagen99: Added Theme Color
-//            tvGroupName.setTextColor(mContext.getResources().getColor(R.color.color_theme));
-            tvGroupName.setTextColor(((BaseActivity) mContext).getThemeColor());
-        } else {
-            tvGroupName.setTextColor(Color.WHITE);
-        }
+        // 同左列：颜色走 selector，焦点态自动反色
+        tvGroupName.setSelected(group.getGroupIndex() == selectedGroupIndex);
     }
 
     public void setSelectedGroupIndex(int selectedGroupIndex) {

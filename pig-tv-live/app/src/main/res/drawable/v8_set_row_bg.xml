@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    设置行底板：默认完全透明（整页是一列行，不再套卡片），
+    只在获焦时铺一层实心底 + 同色描边（和频道卡、弹窗列表项同一套焦点语义）。
+    圆角 14mm，和左栏行同档 —— 设置行和导航行在视觉上属于同一类东西。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="?attr/uiSurfaceFocus" />
+            <stroke
+                android:width="1.2mm"
+                android:color="?attr/uiStrokeFocus" />
+            <corners android:radius="@dimen/v8_setrow_radius" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <corners android:radius="@dimen/v8_setrow_radius" />
+        </shape>
+    </item>
+</selector>

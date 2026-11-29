@@ -4,5 +4,5 @@
     android:shape="rectangle">
     <solid android:color="?attr/uiPanel" />
     <stroke android:width="0.8mm" android:color="?attr/uiStroke" />
-    <corners android:radius="14mm" />
+    <corners android:radius="22mm" />
 </shape>

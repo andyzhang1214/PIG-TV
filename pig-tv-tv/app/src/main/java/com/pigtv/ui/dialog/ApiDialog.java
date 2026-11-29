@@ -51,6 +51,7 @@ public class ApiDialog extends BaseDialog {
         if (event.type == RefreshEvent.TYPE_API_URL_CHANGE) {
             inputApi.setText((String) event.obj);
             inputApiName.setText(Hawk.get(HawkConfig.API_NAME, ""));
+            markActiveQuick((String) event.obj);
         }
         if (event.type == RefreshEvent.TYPE_LIVE_URL_CHANGE) {
             inputLive.setText((String) event.obj);
@@ -85,6 +86,7 @@ public class ApiDialog extends BaseDialog {
         bindQuickSource(R.id.quickSrc0, QUICK[0]);
         bindQuickSource(R.id.quickSrc1, QUICK[1]);
         bindQuickSource(R.id.quickSrc2, QUICK[2]);
+        markActiveQuick(Hawk.get(HawkConfig.API_URL, ""));
 
         findViewById(R.id.inputSubmit).setOnClickListener(new View.OnClickListener() {
             @Override
@@ -206,6 +208,29 @@ public class ApiDialog extends BaseDialog {
         });
     }
 
+    /**
+     * 当前生效的接口地址若是某个推荐源，就给它挂上「选中」态（描边高亮）。
+     * 手动填的第三方地址三个都不命中 → 都不亮，避免误导成"正在用这个"。
+     */
+    private void markActiveQuick(String currentApi) {
+        String cur = normUrl(currentApi);
+        int[] ids = new int[]{R.id.quickSrc0, R.id.quickSrc1, R.id.quickSrc2};
+        for (int i = 0; i < ids.length; i++) {
+            TextView tv = findViewById(ids[i]);
+            if (tv != null) tv.setSelected(!cur.isEmpty() && cur.equals(normUrl(QUICK[i][1])));
+        }
+    }
+
+    /** 比对前抹平末尾斜杠和查询串，避免同一个源因写法不同被当成两个 */
+    private static String normUrl(String u) {
+        if (u == null) return "";
+        String s = u.trim();
+        int q = s.indexOf('?');
+        if (q > 0) s = s.substring(0, q);
+        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
+        return s;
+    }
+
     /** 确定 / 推荐源胶囊共用的落盘逻辑 */
     private void doSubmit() {
         String newApi = inputApi.getText().toString().trim();
@@ -253,6 +278,8 @@ public class ApiDialog extends BaseDialog {
                 EPGHistory.remove(20);
             Hawk.put(HawkConfig.EPG_HISTORY, EPGHistory);
         }
+        // 保存后立刻把「正在用哪个源」标出来，不必关掉弹窗再打开
+        markActiveQuick(newApi);
     }
 
     /** 节目单默认值，必须和 LivePlayActivity 里 EPG_URL 为空时的回落值保持一致 */

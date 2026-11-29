@@ -2605,7 +2605,9 @@ public class HomeActivity extends BaseActivity {
 
             int spanCount = (int) Math.floor(sites.size() / 10);
             if (spanCount <= 1) spanCount = 1;
-            if (spanCount >= 4) spanCount = 4;
+            // 上限压到 3 列：4 列时一格只剩 130px，「小学…」「初中…」这种同前缀的源
+            // 名字全被截成一样，等于把「选哪个源」这件事废掉了
+            if (spanCount >= 3) spanCount = 3;
 
             TvRecyclerView tvRecyclerView = dialog.findViewById(R.id.list);
             tvRecyclerView.setLayoutManager(new V7GridLayoutManager(dialog.getContext(), spanCount));

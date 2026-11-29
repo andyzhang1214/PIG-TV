@@ -29,6 +29,7 @@ import androidx.media3.extractor.ExtractorsFactory;
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory;
 import androidx.media3.extractor.ts.TsExtractor;
 
+import com.pigtv.player.MulticastUdpDataSource;
 import com.pigtv.player.m3u8.M3u8AdFilterDataSource;
 import com.pigtv.util.FileUtils;
 import com.pigtv.util.HawkConfig;
@@ -112,6 +113,15 @@ public final class ExoMediaSourceHelper {
                     .createMediaSource(MediaItem.fromUri(contentUri));
         } else if ("rtsp".equals(contentUri.getScheme())) {
             return new RtspMediaSource.Factory().createMediaSource(MediaItem.fromUri(contentUri));
+        } else if ("udp".equalsIgnoreCase(contentUri.getScheme())
+                || "rtp".equalsIgnoreCase(contentUri.getScheme())) {
+            // 运营商 IPTV 的原始组播地址。Media3 自带的 DefaultDataSource 不认 udp/rtp，
+            // 必须换成自己的 MulticastUdpDataSource（拿组播锁、剥 RTP 头、放大接收缓冲）。
+            // 容器按 MPEG-TS 解析 —— 组播几乎都是 TS 封装的裸流，AC3/E-AC3 音轨的识别靠
+            // getExtractorsFactory() 里已经打开的 FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS 等开关。
+            return new ProgressiveMediaSource.Factory(
+                    new MulticastUdpDataSource.Factory(mAppContext), getExtractorsFactory())
+                    .createMediaSource(MediaItem.fromUri(contentUri));
         }
         int contentType = inferContentType(uri);
         DataSource.Factory factory;

@@ -4,5 +4,5 @@
     android:shape="rectangle">
     <solid android:color="#F2131218" />
     <stroke android:width="0.8mm" android:color="#1FFFFFFF" />
-    <corners android:radius="14mm" />
+    <corners android:radius="22mm" />
 </shape>

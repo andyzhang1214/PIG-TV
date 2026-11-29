@@ -50,6 +50,7 @@ public class LiveChannelDetailDialog extends BaseDialog {
     private final TextView tvName;
     private final TextView tvTag;
     private final TextView tvGroup;
+    private final TextView tvLineStat;
     private final TextView tvAddr;
     private final TextView btnFav;
 
@@ -85,6 +86,7 @@ public class LiveChannelDetailDialog extends BaseDialog {
         tvName = findViewById(R.id.tvName);
         tvTag = findViewById(R.id.tvTag);
         tvGroup = findViewById(R.id.tvGroup);
+        tvLineStat = findViewById(R.id.tvLineStat);
         tvAddr = findViewById(R.id.tvAddr);
         btnFav = findViewById(R.id.btnFav);
 
@@ -104,6 +106,10 @@ public class LiveChannelDetailDialog extends BaseDialog {
         tvGroup.setText(TextUtils.isEmpty(group) ? ""
                 : ctx.getString(R.string.v8_live_detail_group, group));
         tvGroup.setVisibility(TextUtils.isEmpty(group) ? View.GONE : View.VISIBLE);
+
+        // 线路状态：协议 + 最近一次实测的首帧耗时。
+        // 换线时用户最想知道「哪条快」，这一行直接把结论摆出来，不用再点测速等一轮。
+        tvLineStat.setText(buildLineStat(url));
 
         // 地址对用户唯一的价值是「这一路不通时知道它指向哪」，超长中间省略就够
         tvAddr.setText(TextUtils.isEmpty(url) ? "" : url);
@@ -164,6 +170,29 @@ public class LiveChannelDetailDialog extends BaseDialog {
      * <p>收藏动作是真异步不了的那一种（Activity 里同步改完就能读回来），所以
      * 不需要「点了先假装成功」的乐观更新 —— 那样一旦上限满了被拒，按钮会和卡面说反话。
      */
+    /**
+     * 「协议 · 首帧 xxx ms」这一行的文本。
+     *
+     * <p>协议按地址推断。组播（udp/rtp）单独标出来并且不写耗时 —— 这类线走运营商内网，
+     * HTTP 探速根本没法测，写「未测速」会让人以为是线路慢。
+     */
+    private static String buildLineStat(String url) {
+        if (TextUtils.isEmpty(url)) return "";
+        String u = url.toLowerCase(java.util.Locale.ROOT);
+        if (u.startsWith("udp://") || u.startsWith("rtp://")) {
+            return "组播 UDP · 不走 HTTP 测速";
+        }
+        String proto;
+        if (u.startsWith("rtsp://")) proto = "RTSP";
+        else if (u.startsWith("rtmp://")) proto = "RTMP";
+        else if (u.contains(".m3u8")) proto = "HLS";
+        else if (u.contains(".flv")) proto = "FLV";
+        else proto = "HTTP";
+
+        long delay = com.pigtv.util.live.LiveLineProbe.lastDelayMs(url);
+        return delay > 0 ? proto + " · 首帧 " + delay + "ms" : proto + " · 未测速";
+    }
+
     public void setFav(boolean fav) {
         if (btnFav == null) return;
         btnFav.setText(fav ? R.string.v8_live_detail_fav_del : R.string.v8_live_detail_fav_add);

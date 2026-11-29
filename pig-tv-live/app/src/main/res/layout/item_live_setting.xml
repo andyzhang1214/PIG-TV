@@ -21,7 +21,8 @@
         android:shadowDx="0"
         android:shadowDy="0"
         android:shadowRadius="2"
+        android:duplicateParentState="true"
         android:singleLine="true"
-        android:textColor="?attr/uiText"
+        android:textColor="@color/v8_player_item_tx"
         android:textSize="22mm" />
 </LinearLayout>

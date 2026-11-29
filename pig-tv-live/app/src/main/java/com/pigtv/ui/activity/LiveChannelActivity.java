@@ -85,6 +85,7 @@ public class LiveChannelActivity extends BaseActivity {
     private TvRecyclerView mChipRow;
     private TvRecyclerView mChannelGrid;
     private TextView tvLiveStat;
+    private TextView tvRailFoot;
     private TextView tvEmptyTitle;
     private TextView tvEmptyDesc;
     private TextView btnEmptyAction;
@@ -219,6 +220,7 @@ public class LiveChannelActivity extends BaseActivity {
         navCurrent = null;
 
         tvLiveStat = findViewById(R.id.tvLiveStat);
+        tvRailFoot = findViewById(R.id.tvRailFoot);
         tvEmptyTitle = findViewById(R.id.tvEmptyTitle);
         tvEmptyDesc = findViewById(R.id.tvEmptyDesc);
         btnEmptyAction = findViewById(R.id.btnEmptyAction);
@@ -241,9 +243,16 @@ public class LiveChannelActivity extends BaseActivity {
         mChipRow.setOnInBorderKeyEventListener(new TvRecyclerView.OnInBorderKeyEventListener() {
             @Override
             public boolean onInBorderKeyEvent(int direction, View focused) {
-                if (direction != View.FOCUS_DOWN) return false;
-                View btn = findViewById(R.id.btnSettings);
-                return btn != null && btn.requestFocus();
+                // 入口已经搬到列表上方：列表顶部按 ↑ 回到「直播源」，
+                // 底部按 ↓ 落到频道墙，不再出现「一路按到底才能去设置」
+                if (direction == View.FOCUS_UP) {
+                    View btn = findViewById(R.id.btnConfig);
+                    return btn != null && btn.requestFocus();
+                }
+                if (direction == View.FOCUS_DOWN) {
+                    return mChannelGrid != null && mChannelGrid.requestFocus();
+                }
+                return false;
             }
         });
 
@@ -588,9 +597,29 @@ public class LiveChannelActivity extends BaseActivity {
             tvLiveStat.setText(shown <= 5
                     ? getString(R.string.v8_live_stat_4k_few, shown)
                     : getString(R.string.v8_live_stat_4k, shown));
+        } else if (curGroup >= 0) {
+            // 选中某个真实分组时，标题得说「这一档有几个台」。
+            // 以前这里永远写全表总数：切到 14 个台的「卫视频道」，头上还顶着
+            // 「246 个频道 · 12 个分组」，等于没回答「我现在看的是什么」
+            tvLiveStat.setText(getString(R.string.v8_live_stat_group, groupNameOf(curGroup), shown));
         } else {
             tvLiveStat.setText(getString(R.string.v8_live_stat, rawAll.size(), catCount));
         }
+        // 左栏底部状态行跟着标题走：两处说的是同一件事，数字必须一致
+        if (tvRailFoot != null) tvRailFoot.setText(tvLiveStat.getText());
+    }
+
+    /** 分组下标（gi）→ 分组名；找不到就回落成「分组 N+1」，和左栏一致 */
+    private String groupNameOf(int gi) {
+        if (groups != null) {
+            for (LiveChannelGroup g : groups) {
+                if (g.getGroupIndex() == gi) {
+                    String n = g.getGroupName();
+                    return TextUtils.isEmpty(n) ? String.valueOf(gi + 1) : n;
+                }
+            }
+        }
+        return String.valueOf(gi + 1);
     }
 
     /** 按当前分组把频道墙铺出来 */

@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <corners android:radius="@dimen/vs_15" />
-    <solid android:color="@color/color_6A6A6A_95" />
+<!--
+    通用弹窗底板（老弹窗：重置、换源、选择器…都吃这一张）。
+    以前是 #6A6A6A 95% 的灰底 + 4mm 小圆角，和 v8 那套玻璃面板不是一家人；
+    现在直接对齐 v8_dialog_bg：同样的面板色、同样的 22mm 圆角。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="?attr/uiPanel" />
+    <stroke android:width="0.8mm" android:color="?attr/uiStroke" />
+    <corners android:radius="22mm" />
 </shape>

@@ -1150,6 +1150,9 @@ public class LivePlayActivity extends BaseActivity {
         }
 
         getEpg(new Date());
+        // 组播线必须走 EXO：换线路时可能从 http 直接跳到 udp（同频道两条线协议不同），
+        // 所以每次真正开播前再审一遍，而不是只在进频道时判断一次
+        livePlayerManager.ensurePlayerForUrl(mVideoView, currentLiveChannelItem.getUrl());
         mVideoView.setUrl(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
         showChannelInfo();
         mVideoView.start();
@@ -1189,6 +1192,9 @@ public class LivePlayActivity extends BaseActivity {
         }
 
         getEpg(new Date());
+        // 组播线必须走 EXO：换线路时可能从 http 直接跳到 udp（同频道两条线协议不同），
+        // 所以每次真正开播前再审一遍，而不是只在进频道时判断一次
+        livePlayerManager.ensurePlayerForUrl(mVideoView, currentLiveChannelItem.getUrl());
         mVideoView.setUrl(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
         showChannelInfo();
         mVideoView.start();

@@ -47,26 +47,11 @@
             android:textSize="@dimen/v8_rail_brand_tx"
             android:textStyle="bold" />
 
-        <com.owen.tvrecyclerview.widget.TvRecyclerView
-            android:id="@+id/mChipRow"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            android:paddingTop="2mm"
-            android:paddingBottom="2mm"
-            app:tv_verticalSpacingWithMargins="@dimen/v8_rail_gap" />
-
-        <!-- 底部两个入口：设置 / 直播源 -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="0.7mm"
-            android:layout_marginTop="8mm"
-            android:layout_marginBottom="6mm"
-            android:background="?attr/uiStroke" />
-
-        <TextView
+        <!-- ===== 顶部两个入口：设置 / 直播源 =====
+             原来贴在 rail 底部（列表一长就得一路按到底），现在提到品牌下方，
+             和 SwiftTV 一样「最常用的两个出口先出现」。图标 18mm 线性，
+             文字 16mm，右端一枚 › 提示这是「进去」而不是「开关」。 -->
+        <LinearLayout
             android:id="@+id/btnSettings"
             android:layout_width="match_parent"
             android:layout_height="@dimen/v8_rail_item_h"
@@ -75,15 +60,40 @@
             android:focusable="true"
             android:focusableInTouchMode="false"
             android:gravity="center_vertical"
-            android:includeFontPadding="false"
+            android:nextFocusDown="@+id/btnConfig"
             android:nextFocusRight="@+id/mChannelGrid"
-            android:paddingStart="@dimen/v8_rail_foot_pad"
-            android:paddingEnd="@dimen/v8_rail_item_pad"
-            android:text="@string/v8_live_btn_settings"
-            android:textColor="@color/v8_flt_pill_tx"
-            android:textSize="@dimen/v8_rail_tx" />
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/v8_rail_item_pad"
+            android:paddingEnd="@dimen/v8_rail_item_pad">
 
-        <TextView
+            <ImageView
+                android:layout_width="@dimen/v8_rail_icon_box"
+                android:layout_height="@dimen/v8_rail_icon_box"
+                android:contentDescription="@null"
+                android:src="@drawable/v8_ic_settings"
+                app:tint="@color/v8_set_ico_tint" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/v8_rail_icon_gap"
+                android:layout_weight="1"
+                android:includeFontPadding="false"
+                android:text="@string/v8_live_btn_settings"
+                android:textColor="@color/v8_flt_pill_tx"
+                android:textSize="@dimen/v8_rail_tx" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="›"
+                android:textColor="@color/v8_flt_pill_tx"
+                android:textSize="@dimen/v8_rail_tx" />
+
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/btnConfig"
             android:layout_width="match_parent"
             android:layout_height="@dimen/v8_rail_item_h"
@@ -93,13 +103,73 @@
             android:focusable="true"
             android:focusableInTouchMode="false"
             android:gravity="center_vertical"
-            android:includeFontPadding="false"
+            android:nextFocusDown="@+id/mChipRow"
             android:nextFocusRight="@+id/mChannelGrid"
-            android:paddingStart="@dimen/v8_rail_foot_pad"
+            android:nextFocusUp="@+id/btnSettings"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/v8_rail_item_pad"
+            android:paddingEnd="@dimen/v8_rail_item_pad">
+
+            <ImageView
+                android:layout_width="@dimen/v8_rail_icon_box"
+                android:layout_height="@dimen/v8_rail_icon_box"
+                android:contentDescription="@null"
+                android:src="@drawable/v8_ic_source"
+                app:tint="@color/v8_set_ico_tint" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/v8_rail_icon_gap"
+                android:layout_weight="1"
+                android:includeFontPadding="false"
+                android:text="@string/v8_live_btn_config"
+                android:textColor="@color/v8_flt_pill_tx"
+                android:textSize="@dimen/v8_rail_tx" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="›"
+                android:textColor="@color/v8_flt_pill_tx"
+                android:textSize="@dimen/v8_rail_tx" />
+
+        </LinearLayout>
+
+        <!-- 分隔线：两个「出口」和下面的频道分组之间划一刀 -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0.7mm"
+            android:layout_marginTop="7mm"
+            android:layout_marginBottom="4mm"
+            android:background="?attr/uiStroke" />
+
+        <com.owen.tvrecyclerview.widget.TvRecyclerView
+            android:id="@+id/mChipRow"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:nextFocusUp="@+id/btnConfig"
+            android:paddingTop="2mm"
+            android:paddingBottom="2mm"
+            app:tv_verticalSpacingWithMargins="@dimen/v8_rail_gap" />
+
+        <!-- 底部状态行：原来这里放的是「设置 / 直播源」两个入口，
+             它们上移之后空出来，正好把「共 N 个频道 · N 个分组」这类汇总信息放在这，
+             视线落到底部时有一点交代，不至于是一块黑。 -->
+        <TextView
+            android:id="@+id/tvRailFoot"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6mm"
+            android:includeFontPadding="false"
+            android:paddingStart="@dimen/v8_rail_item_pad"
             android:paddingEnd="@dimen/v8_rail_item_pad"
-            android:text="@string/v8_live_btn_config"
-            android:textColor="@color/v8_flt_pill_tx"
-            android:textSize="@dimen/v8_rail_tx" />
+            android:textColor="?attr/uiTextSub"
+            android:textSize="@dimen/v8_rail_label_tx" />
 
     </LinearLayout>
 

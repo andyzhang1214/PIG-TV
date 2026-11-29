@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 接口配置弹窗底部按钮字色：焦点反色（白底上）、默认主文字色 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="?attr/uiTextFocus" />
+    <item android:color="?attr/uiText" />
+</selector>

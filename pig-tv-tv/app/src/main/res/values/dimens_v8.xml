@@ -77,7 +77,7 @@
     <dimen name="v8_btn_pad">18mm</dimen>
     <dimen name="v8_btn_tx">14mm</dimen>
     <dimen name="v8_btn_gap">8mm</dimen>
-    <dimen name="v8_btn_radius">14mm</dimen>
+    <dimen name="v8_btn_radius">34mm</dimen>
 
     <!-- ============ 内容流 ============ -->
     <dimen name="v8_lines_top">240mm</dimen>
@@ -95,7 +95,7 @@
     <dimen name="v8_card_gap">13mm</dimen>
     <dimen name="v8_card_name">17mm</dimen>
     <dimen name="v8_card_name_mt">6mm</dimen>
-    <dimen name="v8_card_radius">6.3mm</dimen>
+    <dimen name="v8_card_radius">14mm</dimen>
     <dimen name="v8_card_badge">8.2mm</dimen>
 
     <!-- ============ 分类页 ============ -->
@@ -169,5 +169,28 @@
     <dimen name="v8_live_sub_tx">12mm</dimen>
     <dimen name="v8_live_name_gap">4mm</dimen>
     <dimen name="v8_live_text_gap">9mm</dimen>
+
+
+    <!-- ============ 设置页（v8 新版：单列分组行） ============ -->
+    <!-- 4 组 / 10 行要塞进 1080p 一屏：标题 70 + 组头 4×22 + 10 行 × 44 = 590mm 左右，
+         换算到 1080p 约 930px，还剩一截留给底部提示条。行高从原来的 38mm 放大到 44mm，
+         是因为行里多了第二行说明文字。 -->
+    <dimen name="v8_setrow_h">42mm</dimen>
+    <dimen name="v8_setrow_radius">14mm</dimen>
+    <dimen name="v8_setrow_pad">14mm</dimen>
+    <dimen name="v8_setrow_title">15mm</dimen>
+    <dimen name="v8_setrow_desc">10.5mm</dimen>
+    <dimen name="v8_setrow_icon_box">22mm</dimen>
+    <dimen name="v8_setrow_icon_gap">10mm</dimen>
+    <dimen name="v8_setrow_gap">3mm</dimen>
+    <dimen name="v8_setgroup_h">20mm</dimen>
+    <dimen name="v8_setgroup_title">12mm</dimen>
+    <dimen name="v8_setgroup_sub">10mm</dimen>
+    <dimen name="v8_setswitch_w">42mm</dimen>
+    <dimen name="v8_setswitch_h">23mm</dimen>
+    <dimen name="v8_setseg_h">22mm</dimen>
+    <dimen name="v8_setseg_tx">11.5mm</dimen>
+    <dimen name="v8_setseg_pad">10mm</dimen>
+    <dimen name="v8_sethint_tx">11mm</dimen>
 
 </resources>

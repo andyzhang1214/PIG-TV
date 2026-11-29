@@ -153,8 +153,13 @@ public class LiveRailAdapter extends BaseQuickAdapter<LiveRailAdapter.Row, BaseV
     protected void convert(BaseViewHolder helper, Row item) {
         if (item.label) {
             helper.setText(R.id.tvRailLabel, item.name);
+            // 小标题只是分隔提示：TvRecyclerView 会把 itemView 变成可获焦，
+            // 不显式关掉的话遥控器会在一行灰字上停一下，看着像卡住
+            helper.itemView.setFocusable(false);
+            helper.itemView.setClickable(false);
             return;
         }
+        helper.itemView.setFocusable(true);
 
         helper.setText(R.id.tvRailName, item.name);
         helper.setText(R.id.tvRailNum, item.num);

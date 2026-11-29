@@ -124,4 +124,5 @@
     <color name="v8_live_epg_bar_fill">#0FFFFFFF</color>
     <color name="v8_live_epg_bar_focus_fill">#2EFFFFFF</color>
 
+    <color name="v8_set_icon_bg">#12FFFFFF</color>
 </resources>

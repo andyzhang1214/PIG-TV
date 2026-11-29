@@ -312,7 +312,7 @@
     <string name="v8_collect">收藏</string>
     <string name="v8_collected">已收藏</string>
     <string name="v8_hero_desc_default">按 OK 看详情 · 长按卡片可全站搜索这部剧</string>
-    <string name="v8_setting_title">配置中心</string>
+    <string name="v8_setting_title">设置</string>
     <string name="v8_sec_api">接口</string>
     <string name="v8_sec_play">播放</string>
     <string name="v8_sec_display">显示</string>
@@ -380,6 +380,7 @@
     <string name="v8_live_title">直播</string>
     <string name="v8_live_hint">OK 播放 · ↑ ↓ 选择 · BACK 返回</string>
     <string name="v8_live_stat">%1$d 个频道 · %2$d 个分组</string>
+    <string name="v8_live_stat_group">%1$s · %2$d 个频道</string>
     <!-- 4K 专区里的统计：这个专区是从**当前这条源**里筛出来的，不是固定节目单，
          换个源数字就变 —— 不写清楚，用户会以为「4K 专区被我改没了」 -->
     <string name="v8_live_stat_4k">本源 %1$d 个 4K 台</string>
@@ -501,4 +502,6 @@
     <string name="v8_epg_loading">正在加载节目单…</string>
     <string name="v8_epg_none">暂无节目信息…</string>
 
+    <string name="v8_setting_hint">← → 改值 · OK 切换 · BACK 返回</string>
+    <string name="v8_setting_meta">%1$d 组 · %2$d 项</string>
 </resources>

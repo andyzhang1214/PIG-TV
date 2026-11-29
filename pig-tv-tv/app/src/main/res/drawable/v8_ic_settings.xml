@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    设置：齿轮轮廓。24 视口 / 1.7px 线宽，和 ic_rail_grid 同为线性图标；
+    颜色由布局里的 tint 决定（常态是次级文字色，获焦时跟随文字变白）。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M12,8.6 A3.4,3.4 0 1 0 12,15.4 A3.4,3.4 0 1 0 12,8.6 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M12,3.2 L12,5.2 M12,18.8 L12,20.8 M4.4,7.6 L6.1,8.6 M17.9,15.4 L19.6,16.4 M4.4,16.4 L6.1,15.4 M17.9,8.6 L19.6,7.6" />
+
+</vector>

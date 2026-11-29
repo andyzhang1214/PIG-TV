@@ -6,7 +6,6 @@ import android.widget.TextView;
 import com.chad.library.adapter.base.BaseQuickAdapter;
 import com.chad.library.adapter.base.BaseViewHolder;
 import com.pigtv.R;
-import com.pigtv.base.BaseActivity;
 import com.pigtv.bean.LiveSettingItem;
 
 import java.util.ArrayList;
@@ -27,14 +26,9 @@ public class LiveSettingItemAdapter extends BaseQuickAdapter<LiveSettingItem, Ba
     protected void convert(BaseViewHolder holder, LiveSettingItem item) {
         TextView tvItemName = holder.getView(R.id.tvSettingItemName);
         tvItemName.setText(item.getItemName());
-        int itemIndex = item.getItemIndex();
-        if (item.isItemSelected() && itemIndex != focusedItemIndex) {
-            // takagen99: Added Theme Color
-//            tvItemName.setTextColor(mContext.getResources().getColor(R.color.color_theme));
-            tvItemName.setTextColor(((BaseActivity) mContext).getThemeColor());
-        } else {
-            tvItemName.setTextColor(Color.WHITE);
-        }
+        // 颜色交给 selector：焦点（白底）> 当前选中（强调色）> 默认。
+        // 以前在这里 setTextColor(Color.WHITE) 写死，焦点底变白之后整条文字就没了
+        tvItemName.setSelected(item.isItemSelected());
     }
 
     public void selectItem(int selectedItemIndex, boolean select, boolean unselectPreItemIndex) {

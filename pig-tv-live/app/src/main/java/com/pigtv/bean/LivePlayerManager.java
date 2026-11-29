@@ -46,6 +46,40 @@ public class LivePlayerManager {
         }
     }
 
+    /** 当前是否被临时强制成 EXO（为了播组播线）；切回普通台要还原用户自己的偏好 */
+    private boolean forcedExo;
+
+    /**
+     * 组播地址只能走 EXO。
+     *
+     * <p>IJK 和系统播放器都不认 {@code udp://} / {@code rtp://}：前者没编进组播协议，
+     * 后者直接把地址当非法 URL，表现是「一直转圈」或者立刻报错。但也不该因此把用户
+     * 在设置里选的播放器改掉 —— 只在这条线路上强制 EXO，切回普通 http 台就还回去。
+     *
+     * <p>换线路时也要调一次：同一个频道可能一条线是 http、另一条是组播。
+     */
+    public void ensurePlayerForUrl(VideoView videoView, String url) {
+        if (isMulticastUrl(url)) {
+            if (!forcedExo) {
+                // forcePlayerType = 2 → EXO（见 PlayerHelper.updateCfg 里 pl 的分支）
+                PlayerHelper.updateCfg(videoView, defaultPlayerConfig, 2);
+                forcedExo = true;
+            }
+            return;
+        }
+        if (forcedExo) {
+            forcedExo = false;
+            PlayerHelper.updateCfg(videoView, defaultPlayerConfig);
+            currentPlayerConfig = defaultPlayerConfig;
+        }
+    }
+
+    private static boolean isMulticastUrl(String url) {
+        if (url == null) return false;
+        String u = url.trim().toLowerCase(java.util.Locale.ROOT);
+        return u.startsWith("udp://") || u.startsWith("rtp://");
+    }
+
     public void getLiveChannelPlayer(VideoView videoView, String channelName) {
         JSONObject playerConfig = Hawk.get(channelName, null);
         if (playerConfig == null) {

@@ -1,47 +1,38 @@
 package com.pigtv.ui.activity;
 
-import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.viewpager.widget.ViewPager;
 
-import com.chad.library.adapter.base.BaseQuickAdapter;
 import com.pigtv.R;
 import com.pigtv.api.ApiConfig;
 import com.pigtv.base.BaseActivity;
 import com.pigtv.base.BaseLazyFragment;
-import com.pigtv.ui.adapter.SettingMenuAdapter;
 import com.pigtv.ui.adapter.SettingPageAdapter;
 import com.pigtv.ui.fragment.ModelSettingFragment;
 import com.pigtv.util.AppManager;
 import com.pigtv.util.HawkConfig;
 import com.orhanobut.hawk.Hawk;
-import com.owen.tvrecyclerview.widget.TvRecyclerView;
-import com.owen.tvrecyclerview.widget.V7LinearLayoutManager;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * @author pj567
- * @date :2020/12/23
- * @description:
+ * 配置中心。
+ *
+ * v8 新版把左侧那 4 个分组索引去掉了：整页就是 4 组 10 行，组头本身在页面上，
+ * 再放一列目录等于把同一份东西写两遍，还占掉 182mm 的宽度。
+ * ViewPager 留着（只有一页），ModelSettingFragment 那一坨 Hawk 读写和弹窗
+ * 都挂在它的生命周期上，不折腾。
  */
 public class SettingActivity extends BaseActivity {
-    private TvRecyclerView mGridView;
     private ViewPager mViewPager;
-    private SettingMenuAdapter sortAdapter;
-    private SettingPageAdapter pageAdapter;
-    private List<BaseLazyFragment> fragments = new ArrayList<>();
-    private boolean sortChange = false;
-    private int defaultSelected = 0;
-    private int sortFocused = 0;
-    private Handler mHandler = new Handler();
+    private final List<BaseLazyFragment> fragments = new ArrayList<>();
+    private final Handler mHandler = new Handler();
     private String homeSourceKey;
     private String currentApi;
     private String currentLive;
@@ -60,51 +51,11 @@ public class SettingActivity extends BaseActivity {
     }
 
     private void initView() {
-        mGridView = findViewById(R.id.mGridView);
         mViewPager = findViewById(R.id.mViewPager);
-        sortAdapter = new SettingMenuAdapter();
-        mGridView.setAdapter(sortAdapter);
-        mGridView.setLayoutManager(new V7LinearLayoutManager(this.mContext, 1, false));
-        mGridView.setSpacingWithMargins(0, 0);
-        // 左侧分组只是索引：点一下把焦点送到右侧对应的设置项，
-        // 不切页（右侧本来就是一整页，切页会让用户以为设置丢了一半）
-        sortAdapter.setOnItemClickListener(new BaseQuickAdapter.OnItemClickListener() {
-            @Override
-            public void onItemClick(BaseQuickAdapter adapter, View view, int position) {
-                sortFocused = position;
-                sortAdapter.setSelected(position);
-                focusSection(position);
-            }
-        });
-        mGridView.setOnItemListener(new TvRecyclerView.OnItemListener() {
-            @Override
-            public void onItemPreSelected(TvRecyclerView parent, View itemView, int position) {
-                if (itemView != null) {
-                    itemView.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
-                }
-            }
-
-            @Override
-            public void onItemSelected(TvRecyclerView parent, View itemView, int position) {
-                if (itemView == null) return;
-                itemView.animate().scaleX(1.03f).scaleY(1.03f).setDuration(140).start();
-                sortChange = true;
-                sortFocused = position;
-            }
-
-            @Override
-            public void onItemClick(TvRecyclerView parent, View itemView, int position) {
-
-            }
-        });
-    }
-
-    /** 把焦点送到右侧某个分组的第一项 */
-    private void focusSection(int position) {
-        if (fragments.isEmpty()) return;
-        BaseLazyFragment f = fragments.get(0);
-        if (f instanceof ModelSettingFragment) {
-            ((ModelSettingFragment) f).focusSection(position);
+        TextView meta = findViewById(R.id.tvSetMeta);
+        if (meta != null) {
+            meta.setText(getString(R.string.v8_setting_meta,
+                    ModelSettingFragment.GROUP_COUNT, ModelSettingFragment.ROW_COUNT));
         }
     }
 
@@ -114,44 +65,35 @@ public class SettingActivity extends BaseActivity {
         homeSourceKey = ApiConfig.get().getHomeSourceBean().getKey();
         homeRec = Hawk.get(HawkConfig.HOME_REC, 0);
         dnsOpt = Hawk.get(HawkConfig.DOH_URL, 0);
-        List<String> sortList = new ArrayList<>();
-        sortList.add(getString(R.string.v8_sec_api));
-        sortList.add(getString(R.string.v8_sec_play));
-        sortList.add(getString(R.string.v8_sec_display));
-        sortList.add(getString(R.string.v8_sec_adv));
-        sortAdapter.setNewData(sortList);
-        initViewPager();
-    }
 
-    private void initViewPager() {
         fragments.add(ModelSettingFragment.newInstance());
-        pageAdapter = new SettingPageAdapter(getSupportFragmentManager(), fragments);
-        mViewPager.setAdapter(pageAdapter);
+        mViewPager.setAdapter(new SettingPageAdapter(getSupportFragmentManager(), fragments));
         mViewPager.setCurrentItem(0);
-        // 焦点先落在左侧「接口」分组，用户一眼知道这里有 4 个分区
-        mGridView.post(new Runnable() {
+
+        // 焦点落在第一行（「直播源」）。等 ViewPager 把那页挂上去再要，
+        // 早一帧拿到的还是空 FrameLayout
+        mViewPager.postDelayed(new Runnable() {
             @Override
             public void run() {
-                View v = mGridView.getLayoutManager() == null ? null
-                        : mGridView.getLayoutManager().findViewByPosition(0);
-                if (v != null) v.requestFocus();
-                else mGridView.requestFocus();
-            }
-        });
-    }
-
-    private final Runnable mDataRunnable = new Runnable() {
-        @Override
-        public void run() {
-            if (sortChange) {
-                sortChange = false;
-                if (sortFocused != defaultSelected) {
-                    defaultSelected = sortFocused;
-                    mViewPager.setCurrentItem(sortFocused, false);
+                BaseLazyFragment f = fragments.isEmpty() ? null : fragments.get(0);
+                if (f instanceof ModelSettingFragment) {
+                    ((ModelSettingFragment) f).focusFirst();
                 }
             }
-        }
-    };
+        }, 120);
+    }
+
+    // ------------------------------------------------------------------
+    //  调试模式的隐藏入口：连按 4 个「0」。新版调试项已经常显，
+    //  这套按键保留着是为了旧习惯（和别的分支合并时不用改调用方）
+    // ------------------------------------------------------------------
+    public interface DevModeCallback {
+        void onChange();
+    }
+
+    public static DevModeCallback callback = null;
+
+    private String devMode = "";
 
     private final Runnable mDevModeRun = new Runnable() {
         @Override
@@ -160,48 +102,29 @@ public class SettingActivity extends BaseActivity {
         }
     };
 
-
-    public interface DevModeCallback {
-        void onChange();
-    }
-
-    public static DevModeCallback callback = null;
-
-    String devMode = "";
-
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getAction() == KeyEvent.ACTION_DOWN) {
-            mHandler.removeCallbacks(mDataRunnable);
-            int keyCode = event.getKeyCode();
-            switch (keyCode) {
-                case KeyEvent.KEYCODE_0:
-                    mHandler.removeCallbacks(mDevModeRun);
-                    devMode += "0";
-                    mHandler.postDelayed(mDevModeRun, 200);
-                    if (devMode.length() >= 4) {
-                        if (callback != null) {
-                            callback.onChange();
-                        }
-                    }
-                    break;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_0) {
+            mHandler.removeCallbacks(mDevModeRun);
+            devMode += "0";
+            mHandler.postDelayed(mDevModeRun, 200);
+            if (devMode.length() >= 4 && callback != null) {
+                callback.onChange();
             }
-        } else if (event.getAction() == KeyEvent.ACTION_UP) {
-            mHandler.postDelayed(mDataRunnable, 200);
         }
         return super.dispatchKeyEvent(event);
     }
 
     @Override
     public void onBackPressed() {
-        if ((homeSourceKey != null && !homeSourceKey.equals(Hawk.get(HawkConfig.HOME_API, ""))) ||
-                !currentApi.equals(Hawk.get(HawkConfig.API_URL, "")) || !currentLive.equals(Hawk.get(HawkConfig.LIVE_URL, "")) ||
-                homeRec != Hawk.get(HawkConfig.HOME_REC, 0) ||
-                dnsOpt != Hawk.get(HawkConfig.DOH_URL, 0)) {
+        boolean sourceChanged = (homeSourceKey != null && !homeSourceKey.equals(Hawk.get(HawkConfig.HOME_API, "")))
+                || !currentApi.equals(Hawk.get(HawkConfig.API_URL, ""))
+                || !currentLive.equals(Hawk.get(HawkConfig.LIVE_URL, ""))
+                || homeRec != Hawk.get(HawkConfig.HOME_REC, 0)
+                || dnsOpt != Hawk.get(HawkConfig.DOH_URL, 0);
+        if (sourceChanged) {
             AppManager.getInstance().finishAllActivity();
-            // 独立直播 app 没有点播首页：设置改完一律回到频道表重载。
-            // 原来分两种跳法（带 useCache / 不带），区别在点播首页要不要读缓存，
-            // 这里没有首页可回，统一重建频道表即可。
+            // 独立直播 app 没有点播首页：设置改完一律回频道表重载
             jumpActivity(LiveChannelActivity.class);
         } else {
             super.onBackPressed();

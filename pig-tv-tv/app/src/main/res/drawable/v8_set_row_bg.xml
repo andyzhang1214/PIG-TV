@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    设置行底板：默认完全透明（整页是一列行，不再套卡片），
+    只在获焦时铺一层实心底 —— 和首页海报、频道卡同一套「焦点整块反白」语义。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFFFFFFF" />
+            <corners android:radius="@dimen/v8_setrow_radius" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <corners android:radius="@dimen/v8_setrow_radius" />
+        </shape>
+    </item>
+</selector>
