@@ -11,8 +11,9 @@ android {
         targetSdkVersion 28
         // versionCode 必须 ≥ 已装包的 versionCode 才能覆盖安装（旧包都是 1）
         // 1.4.0：整站 UI 重做，版本线对齐直播端（1.2.1 = 1121 → 1.4.0 = 1140）
-        versionCode 1140
-        versionName "1.4.0"
+        // 1.4.1：接口框支持直填单个采集接口（api.php/provide/vod 这类）与多行批量粘贴
+        versionCode 1141
+        versionName "1.4.1"
         multiDexEnabled true
         //设置room的Schema的位置
         javaCompileOptions {

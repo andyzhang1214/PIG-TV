@@ -65,6 +65,14 @@ import com.pigtv.util.LOG;
  * @description:
  */
 public class ApiConfig {
+    /**
+     * 「本地接口」的伪地址：用户在添加片源接口时一次粘了多行接口地址，
+     * 我们把它就地拼成一份配置存进 Hawk，API_URL 只留这个标记。
+     * 这样不用起本地 HTTP 服务、也不用往 /sdcard 写文件（Android 11+ 拿不到权限）。
+     */
+    public static final String LOCAL_API_URL = "ptv://local";
+    public static final String LOCAL_CONFIG_KEY = "ptv_local_config";
+
     private static ApiConfig instance;
     private final LinkedHashMap<String, SourceBean> sourceBeanList;
     private SourceBean mHomeSource;
@@ -165,6 +173,23 @@ public class ApiConfig {
         String apiUrl = Hawk.get(HawkConfig.API_URL, HomeActivity.getRes().getString(R.string.app_source));
         if (apiUrl.isEmpty()) {
             callback.error("源地址为空");
+            return;
+        }
+        // 本地合成的配置（用户在「添加片源接口」里一次粘了多行接口地址）。
+        // 没有远端可拉，正文在 Hawk 里；不走网络也不走磁盘缓存。
+        if (LOCAL_API_URL.equals(apiUrl)) {
+            String body = Hawk.get(LOCAL_CONFIG_KEY, "");
+            if (TextUtils.isEmpty(body)) {
+                callback.error("本地接口配置丢了，请重新添加一次");
+                return;
+            }
+            try {
+                parseJson(apiUrl, body);
+                callback.success();
+            } catch (Throwable th) {
+                th.printStackTrace();
+                callback.error("本地接口配置解析失败");
+            }
             return;
         }
         File cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/" + MD5.encode(apiUrl));
@@ -800,6 +825,144 @@ public class ApiConfig {
     }
 
     private static  String jarCache ="true";
+
+    /**
+     * 取配置根对象。除了标准 TVBox 配置，这里还吃两种「用户以为能直接填」的东西：
+     *
+     * <ul>
+     *   <li><b>macCMS 采集接口</b>（{@code api.php/provide/vod}，返回
+     *       {@code {"code":1,"class":[…],"list":[…]}}）—— 它本身是有内容的，只是没有顶层
+     *       {@code sites}，按标准解析取不到站点，用户看到的报错是「不是接口配置」；</li>
+     *   <li><b>XML 采集接口</b>（{@code ac=videolist}，返回 {@code <rss>…}）—— 交给 Gson 直接抛异常。</li>
+     * </ul>
+     *
+     * 两种都按「只含一个站点的配置」处理。key 由接口地址算 md5 得出，同一地址永远是同一个 key，
+     * 首页记住的 HOME_API 才不会每次启动都漂走。
+     */
+    private JsonObject rootConfig(String apiUrl, String jsonStr) {
+        String body = jsonStr == null ? "" : jsonStr.trim();
+        if (body.startsWith("<")) {
+            if (body.contains("<rss") || body.contains("<list>") || body.contains("<video>")) {
+                return singleSiteConfig(apiUrl, 0);
+            }
+            throw new IllegalStateException("返回的是网页，不是配置也不是采集接口");
+        }
+        JsonObject cfg;
+        try {
+            cfg = new Gson().fromJson(body, JsonObject.class);
+        } catch (Throwable th) {
+            throw new IllegalStateException("返回的既不是配置也不是采集接口");
+        }
+        if (cfg == null) throw new IllegalStateException("返回的既不是配置也不是采集接口");
+        if (cfg.has("video") || cfg.has("sites")) return cfg;
+        // macCMS 的标志是 class（分类表）：list 可能是空数组，但 class 一定在
+        if (cfg.has("class")) return singleSiteConfig(apiUrl, 1);
+        // 剩下的原样返回，让下面的标准解析去暴露问题
+        return cfg;
+    }
+
+    /** 把单个采集接口包成「一站配置」。type 0 = XML(videolist)，1 = JSON(detail) */
+    private JsonObject singleSiteConfig(String apiUrl, int type) {
+        String api = apiUrl == null ? "" : apiUrl.trim();
+        int pk = api.indexOf(";pk;");
+        if (pk > 0) api = api.substring(0, pk).trim();   // ;pk; 是配置级密钥，不属于站点地址
+        String md5 = MD5.encode(api);
+        String key = "cms_" + md5.substring(0, 8);
+        String name = Hawk.get(siteNameKey(md5), "");
+        if (TextUtils.isEmpty(name)) name = hostOf(api);
+        JsonObject site = new JsonObject();
+        site.addProperty("key", key);
+        site.addProperty("name", name);
+        site.addProperty("type", type);
+        site.addProperty("api", api);
+        site.addProperty("searchable", 1);
+        site.addProperty("quickSearch", 1);
+        site.addProperty("filterable", type == 1 ? 1 : 0);
+        JsonArray arr = new JsonArray();
+        arr.add(site);
+        JsonObject cfg = new JsonObject();
+        cfg.add("sites", arr);
+        System.out.println("单接口模式：" + name + " type=" + type + " " + api);
+        return cfg;
+    }
+
+    private static String siteNameKey(String md5) {
+        return "cms_site_name_" + md5;
+    }
+
+    /**
+     * 记下用户给某个接口地址起的名字。单接口被包成配置后，站名就用它 ——
+     * 不然站点列表里显示的是一串域名，用户认不出自己刚加的是哪个。
+     */
+    public static void rememberSiteName(String apiUrl, String name) {
+        if (TextUtils.isEmpty(apiUrl) || TextUtils.isEmpty(name)) return;
+        try {
+            String api = apiUrl.trim();
+            int pk = api.indexOf(";pk;");
+            if (pk > 0) api = api.substring(0, pk).trim();
+            Hawk.put(siteNameKey(MD5.encode(api)), name.trim());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String hostOf(String api) {
+        try {
+            String h = Uri.parse(api).getHost();
+            if (!TextUtils.isEmpty(h)) return h;
+        } catch (Throwable ignored) {
+        }
+        return "采集接口";
+    }
+
+    /**
+     * 多行粘贴支持：每行一条「名称 地址」或纯地址，拼成一份多站配置。
+     * 少于两条有效地址返回 null（交给原来的单地址流程，避免把一行错字当配置）。
+     */
+    public static String buildLocalConfig(String raw) {
+        if (TextUtils.isEmpty(raw)) return null;
+        String[] lines = raw.split("\\r?\\n");
+        JsonArray sites = new JsonArray();
+        for (String line : lines) {
+            String s = line == null ? "" : line.trim();
+            if (s.isEmpty() || s.startsWith("#")) continue;
+            String name = "";
+            String url;
+            int at = indexOfUrl(s);
+            if (at < 0) continue;
+            if (at > 0) name = s.substring(0, at).trim();
+            url = s.substring(at).trim();
+            // 名称和地址之间常用若干空格做对齐；名字内部也可能有单空格（「[18+] 番号」），
+            // 所以只在「连续两个及以上空格」处切，单空格留在名字里。
+            int cut = name.lastIndexOf("  ");
+            if (cut > 0) name = name.substring(0, cut).trim();
+            if (name.endsWith(",") || name.endsWith("，")) name = name.substring(0, name.length() - 1).trim();
+            if (url.length() < 12) continue;
+            String md5 = MD5.encode(url);
+            JsonObject site = new JsonObject();
+            site.addProperty("key", "cms_" + md5.substring(0, 8));
+            site.addProperty("name", TextUtils.isEmpty(name) ? hostOf(url) : name);
+            site.addProperty("type", 1);
+            site.addProperty("api", url);
+            site.addProperty("searchable", 1);
+            site.addProperty("quickSearch", 1);
+            site.addProperty("filterable", 1);
+            sites.add(site);
+        }
+        if (sites.size() < 2) return null;
+        JsonObject cfg = new JsonObject();
+        cfg.add("sites", sites);
+        System.out.println("本地多站配置：共 " + sites.size() + " 个站");
+        return cfg.toString();
+    }
+
+    private static int indexOfUrl(String s) {
+        int a = s.indexOf("http://");
+        int b = s.indexOf("https://");
+        if (a < 0) return b;
+        if (b < 0) return a;
+        return Math.min(a, b);
+    }
+
     private void parseJson(String apiUrl, String jsonStr) {
 //        pyLoader.setConfig(jsonStr);
         // 定位「解析配置失败」：把实际收到的响应开头打出来（间歇性拿到非 JSON 时一眼可见）
@@ -817,7 +980,7 @@ public class ApiConfig {
                 LOG.e("echo---dump fail " + th.getMessage());
             }
         }
-        JsonObject infoJson = new Gson().fromJson(jsonStr, JsonObject.class);
+        JsonObject infoJson = rootConfig(apiUrl, jsonStr);
         jarCache = DefaultConfig.safeJsonString(infoJson, "jarCache", "true");
         // spider
         spider = DefaultConfig.safeJsonString(infoJson, "spider", "");
@@ -825,6 +988,8 @@ public class ApiConfig {
         wallpaper = DefaultConfig.safeJsonString(infoJson, "wallpaper", "");
         // 直播播放请求头
         livePlayHeaders = infoJson.getAsJsonArray("livePlayHeaders");
+        // 单接口包出来的配置没有这个键；LivePlayActivity 会直接 toString()，null 会 NPE
+        if (livePlayHeaders == null) livePlayHeaders = new JsonArray();
         // 远端站点源
         // 换接口（设置→接口设置里扫码/推送新地址）时必须先清空，否则旧接口的站点
         // 会留在 sourceBeanList 里：Hawk 的 HOME_API 还是旧 key 时 getSource(home)

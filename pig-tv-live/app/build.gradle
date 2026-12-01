@@ -16,8 +16,9 @@ android {
         // 1.3.2：解析 m3u 的 tvg-logo，县级台不再只有台名没有图（589 台命中 193 → 394）
         // 1.3.3：4K 专区按「台名 + 分组 + 地址」判定并常驻左栏，空了说明原因
         // 1.4.0：整站 UI 重做（圆角令牌、左栏三段折叠、设置页四组十行、播放器面板统一白底焦点）
-        versionCode 1140
-        versionName "1.4.0"
+        // 1.4.1：随点播端同批出包（本次功能改动只在点播端，直播端无行为变化）
+        versionCode 1141
+        versionName "1.4.1"
         multiDexEnabled true
         //设置room的Schema的位置
         javaCompileOptions {

@@ -11,6 +11,7 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 
 import com.pigtv.R;
+import com.pigtv.api.ApiConfig;
 import com.pigtv.event.RefreshEvent;
 import com.pigtv.server.ControlManager;
 import com.pigtv.ui.activity.HomeActivity;
@@ -245,6 +246,9 @@ public class ApiDialog extends BaseDialog {
             newApi = newApi.replace("./", "clan://localhost/");
         }
         saveName(HawkConfig.API_NAME, newApiName);
+        // 单接口（api.php/provide/vod 这类）会被 ApiConfig 自动包成「一站配置」，
+        // 站名就用这里填的名字，不然站点列表里只剩一串域名
+        if (!newApi.isEmpty()) ApiConfig.rememberSiteName(newApi, newApiName);
         saveName(HawkConfig.LIVE_NAME, newLiveName);
         if (!newApi.isEmpty()) {
             ArrayList<String> history = Hawk.get(HawkConfig.API_HISTORY, new ArrayList<String>());

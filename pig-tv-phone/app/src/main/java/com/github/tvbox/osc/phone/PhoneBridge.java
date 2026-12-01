@@ -1488,8 +1488,28 @@ public class PhoneBridge {
         pool.execute(() -> {
             try {
                 String u = url == null ? "" : url.trim();
-                JSONObject r = SourceSpeedTest.check(u);
-                rememberSpeed(u, r);
+                JSONObject r;
+                if (ApiConfig.LOCAL_API_URL.equals(u)) {
+                    // 本地接口没有远端可打：站数直接从 Hawk 里数，别去测一个 ptv:// 地址
+                    int n = localSiteCount();
+                    r = new JSONObject();
+                    r.put("ok", n > 0 ? 1 : 0);
+                    r.put("reach", 1);
+                    r.put("ms", 0);
+                    r.put("level", n > 0 ? 3 : 0);
+                    r.put("msg", n > 0 ? "本地接口，共 " + n + " 个站（不走网络）" : "本地接口是空的，重新添加一次");
+                    r.put("sites", n);
+                    r.put("httpSites", n);
+                    r.put("jarSites", 0);
+                    r.put("jsSites", 0);
+                    r.put("lives", 0);
+                    r.put("jarOk", 0);
+                    r.put("jarSize", 0);
+                    r.put("ua", 0);
+                } else {
+                    r = SourceSpeedTest.check(u);
+                    rememberSpeed(u, r);
+                }
                 JSONObject out = new JSONObject();
                 out.put("ok", 1);
                 out.put("alive", r.optInt("ok", 0));
@@ -1666,11 +1686,24 @@ public class PhoneBridge {
             // 写成死地址，下次启动直接掉进配置页，用户会以为 App 坏了。
             final String prevUrl = Hawk.get(HawkConfig.API_URL, "");
             try {
-                String u = normalizeUrl(url);
+                // 一次粘了多条采集接口（每行「名称 地址」或纯地址）→ 就地拼成本地配置，
+                // 地址只留 ptv://local 这个标记；单条地址照旧走原来的校验。
+                String localCfg = ApiConfig.buildLocalConfig(url);
+                String u;
+                if (localCfg != null) {
+                    Hawk.put(ApiConfig.LOCAL_CONFIG_KEY, localCfg);
+                    u = ApiConfig.LOCAL_API_URL;
+                } else if (url != null && url.trim().startsWith("ptv://")) {
+                    u = url.trim();      // 从列表里切回本地接口，别再被当成域名去补 http://
+                } else {
+                    u = normalizeUrl(url);
+                }
                 if (TextUtils.isEmpty(u)) {
                     cbErrMsg(cbId, "接口地址不能为空");
                     return;
                 }
+                // 单接口会被包成「一站配置」，站名用用户填的那个，不然列表里只剩一串域名
+                ApiConfig.rememberSiteName(u, wantedName);
                 Hawk.put(HawkConfig.API_URL, u);
                 // 换接口要把旧接口留下的一切状态清干净：分类对象、详情缓存、
                 // 排队中的分类请求、jar 就绪标记。少清一样就会「新接口里冒出旧接口的片」。
@@ -1726,13 +1759,12 @@ public class PhoneBridge {
                     @Override
                     public void error(String msg) {
                         String m = TextUtils.isEmpty(msg) ? "加载失败" : msg;
-                        // 最常见的一种填错：把 XML 源的 api.php 地址直接当接口填了。
-                        // 这里必须说清楚，否则用户只会看到「解析配置失败」，
-                        // 完全不知道自己填错了什么。
+                        // 单接口（api.php/provide/vod 这类）现在能直接填了，走到这里说明
+                        // 拿回来的东西两样都不是：多半是站点拦了 PTV 的 UA 返回网页，
+                        // 或者地址已经失效。必须说清楚，别让用户反复换地址试。
                         if (m.contains("解析配置失败")) {
-                            m = "这个地址返回的不是接口配置（JSON）。"
-                                    + "TVBox 的 XML 源（api.php/provide/vod 这类）不能直接填在这里，"
-                                    + "要填配置 JSON 的地址。";
+                            m = "这个地址拿不到能用的配置：返回的既不是 TVBox 配置，也不是采集接口。"
+                                    + "可能是站点拦截了 PTV 的请求，或者地址已经失效。";
                         }
                         restoreApiUrl(prevUrl);
                         cbErrMsg(cbId, m + "  " + u + "\n已还原为上一个接口，原来的片源还能继续用。");
@@ -1908,9 +1940,27 @@ public class PhoneBridge {
      * 几条名字完全一样，列表上根本分不出谁是谁。
      */
     private static String fallbackName(String url) {
+        // 本地接口没有域名可念，直接报站数
+        if (ApiConfig.LOCAL_API_URL.equals(url)) {
+            int n = localSiteCount();
+            return n > 0 ? "本地接口（" + n + " 站）" : "本地接口";
+        }
         String sn = sourceName();
         if (!TextUtils.isEmpty(sn)) return sn;
         return url == null ? "" : url.trim();
+    }
+
+    /** Hawk 里那份本地配置有几个站（读不到返回 0） */
+    private static int localSiteCount() {
+        try {
+            String body = Hawk.get(ApiConfig.LOCAL_CONFIG_KEY, "");
+            if (TextUtils.isEmpty(body)) return 0;
+            JSONObject o = new JSONObject(body);
+            JSONArray sites = o.optJSONArray("sites");
+            return sites == null ? 0 : sites.length();
+        } catch (Throwable th) {
+            return 0;
+        }
     }
 
     /** 展示用名字：存过的优先，空的现算一个 */
