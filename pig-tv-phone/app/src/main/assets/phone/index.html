@@ -228,7 +228,7 @@
       </div>
       <div class="meitem ar" onclick="openAbout()">
         <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".9" fill="currentColor"/></svg>
-        关于<span class="v" id="verHint">v1.2.1</span>
+        关于<span class="v" id="verHint">v1.2.3</span>
       </div>
     </div>
     <div style="height:6px"></div>
@@ -2711,11 +2711,11 @@ function openCfgForm(mode, isAdd, editUrl, editName){
     // 看起来就是「点了没反应」。
     wName.style.display = '';
     elT.textContent = '添加片源接口';
-    elD.textContent = '粘贴一个你没用过的接口地址（JSON）。保存成功后会出现在「片源接口」列表里，随时可以切回来。';
+    elD.textContent = '粘贴一个接口地址（JSON）。也可以直接填单个采集接口，或者一行一个把多个接口一次粘进来。';
     elIn.placeholder = 'https://example.com/api.json';
     elName.placeholder = '接口名（留空则用接口全名）';
     elOk.textContent = '保存并添加';
-    elTip.textContent = '提示：粘贴后直接点「保存并添加」，旧的接口不会被覆盖。';
+    elTip.textContent = '提示：单个采集接口（api.php/provide/vod 这类）会自动当成 1 个站点；粘多行则合成一个「本地接口」。旧的接口不会被覆盖。';
   } else {
     wName.style.display = '';
     elT.textContent = '片源接口';
@@ -2921,6 +2921,9 @@ function hostOf(u){
    只显示主机的话，同一个域名下挂多个接口时几条看起来完全一样，
    用户会以为「只有一条」。 */
 function addrOf(u){
+  var raw = String(u || '');
+  // 本地接口（多行粘贴合成的那份）没有真实地址，别把 ptv://local 直接摊给用户看
+  if (raw.indexOf('ptv://') === 0) return '本地接口 · 不走网络';
   var s = String(u || '').replace(/^https?:\/\//i, '');
   var q = s.indexOf('?');
   if (q > 0) s = s.substring(0, q);
@@ -3222,7 +3225,7 @@ function refreshSettings(){
   ncall('appInfo', [], function(d){
     if (!d || !d.ok) return;
     var el = document.getElementById('verHint');
-    if (el) el.textContent = 'v' + (d.ver || '1.2.1');
+    if (el) el.textContent = 'v' + (d.ver || '1.2.3');
   });
 }
 
@@ -3378,7 +3381,7 @@ function resetAppAsk(){
 function openAbout(){
   ncall('appInfo', [], function(d){
     if (!d || !d.ok) d = {};
-    var ver = d.ver || '1.2.1';
+    var ver = d.ver || '1.2.3';
     var el = document.getElementById('verHint');
     if (el) el.textContent = 'v' + ver;
     var html = '';
