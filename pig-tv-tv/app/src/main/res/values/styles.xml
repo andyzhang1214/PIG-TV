@@ -153,9 +153,26 @@
         <item name="surface_type">texture_view</item>
     </style>
 
+    <!-- 接口配置弹窗的推荐源胶囊：两行各 4 格，等高同宽。maxLines=1 + ellipsize 防止长名撑破。 -->
+    <style name="V8ApiQuickPill">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">@dimen/vs_35</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginEnd">@dimen/vs_5</item>
+        <item name="android:layout_marginRight">@dimen/vs_5</item>
+        <item name="android:background">@drawable/v8_api_pill_bg</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">@color/v8_flt_pill_tx</item>
+        <item name="android:textSize">@dimen/ts_16</item>
+    </style>
+
     <!-- 海报圆角（ShapeableImageView 用）：外框 8.9mm 圆角 - 1mm 边距 ≈ 7.9mm -->
     <style name="PosterRound">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">7.9mm</item>
+        <item name="cornerSize">@dimen/v8_poster_radius</item>
     </style>
 </resources>

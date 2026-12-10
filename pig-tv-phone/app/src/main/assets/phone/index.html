@@ -228,7 +228,7 @@
       </div>
       <div class="meitem ar" onclick="openAbout()">
         <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".9" fill="currentColor"/></svg>
-        关于<span class="v" id="verHint">v1.2.3</span>
+        关于<span class="v" id="verHint">v1.2.4</span>
       </div>
     </div>
     <div style="height:6px"></div>
@@ -2739,15 +2739,18 @@ function cfgClose(){
 /* 内置推荐源。地址由用户指定，原样写入，不擅自替换。
    首选「盒子迷·饭太硬」= 默认内置源（strings.xml 的 app_source），用户实测可用；
    本机 curl 直连会 404 + 证书 CN=199z.cn 不匹配，属于本机网络环境问题，以用户实测为准。
-   liucn 备选：站点全是 jar 型（spider 用 ./fty.jar），本机 JS 引擎求值 ES module 会在
-   native 层闪退，纯 JS 源（如高天流云）跑不起来，只能排除。
-   盒子迷两个入口都保留：/饭太硬（默认）和 /禁止贩卖（配置 JSON）。
-   肥猫（http://肥猫.net/tv）jar 放在自家限流节点上，本机实测只能拿到 61KB / 1048KB
-   且无视 Range，故不列入推荐；用户要加会明说。 */
+   与 TV 端 ApiDialog.QUICK 保持同一份名单（同名同序，共 7 个）。
+   后 4 个是 1.4.2 实测通过的第三方配置：小马（UTF-8 BOM）、小盒子（大写 md5）、
+   高天流云（相对 jar ./jar/pg.jar，298 站里 227 个 JS 站会被 isJsSite 跳过）、
+   duo 多仓（只有 {"urls":[...]} 壳，靠 expandRepo 展开）。 */
 var QUICK_SRC = [
-  {n:'盒子迷·饭太硬',   d:'默认源',         u:'https://盒子迷.top/饭太硬'},
-  {n:'liucn 综合',     d:'234 站 · jar 源', u:'https://raw.liucn.cc/box/m.json'},
-  {n:'盒子迷·禁止贩卖', d:'91 站',         u:'https://盒子迷.top/禁止贩卖'}
+  {n:'盒子迷·饭太硬',   d:'默认源',          u:'https://盒子迷.top/饭太硬'},
+  {n:'盒子迷·禁止贩卖', d:'91 站',          u:'https://盒子迷.top/禁止贩卖'},
+  {n:'liucn 综合',     d:'179 站 · jar 源', u:'https://raw.liucn.cc/box/m.json'},
+  {n:'小马',           d:'55 站',           u:'https://szyyds.cn/tv/x.json'},
+  {n:'小盒子',          d:'50 站',           u:'http://xhztv.top/xhz'},
+  {n:'高天流云',        d:'71 站 · 需好网络', u:'https://raw.githubusercontent.com/gaotianliuyun/gao/master/js.json'},
+  {n:'多仓示例',        d:'34 站 · 多仓',     u:'https://700sjro44343.vicp.fun/vip/0601/duo.txt'}
 ];
 
 /* 只在「填接口地址」的场景出现；直播源和改名模式清空 */
@@ -3225,7 +3228,7 @@ function refreshSettings(){
   ncall('appInfo', [], function(d){
     if (!d || !d.ok) return;
     var el = document.getElementById('verHint');
-    if (el) el.textContent = 'v' + (d.ver || '1.2.3');
+    if (el) el.textContent = 'v' + (d.ver || '1.2.4');
   });
 }
 
@@ -3381,7 +3384,7 @@ function resetAppAsk(){
 function openAbout(){
   ncall('appInfo', [], function(d){
     if (!d || !d.ok) d = {};
-    var ver = d.ver || '1.2.3';
+    var ver = d.ver || '1.2.4';
     var el = document.getElementById('verHint');
     if (el) el.textContent = 'v' + ver;
     var html = '';

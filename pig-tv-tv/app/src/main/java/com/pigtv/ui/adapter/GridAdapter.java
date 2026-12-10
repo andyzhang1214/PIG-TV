@@ -56,17 +56,40 @@ public class GridAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
         final View root = helper.itemView;
         root.setScaleX(1f);
         root.setScaleY(1f);
-        final View ring = helper.getView(R.id.vRing);
-        if (ring != null) ring.setVisibility(View.GONE);
+        final TextView ring = helper.getView(R.id.vRing);
+        if (ring != null) {
+            // 环常挂着、只改透明度：焦点切换时才不会有「啪」地弹出来的观感。
+            // 卡片外层不再画自己的边框（以前 root 还挂了一个 v8_grid_ring 描边，
+            // 于是焦点态是「大框套小框」，两层白线错位叠在一起）。
+            ring.animate().cancel();
+            ring.setVisibility(View.INVISIBLE);
+            ring.setAlpha(0f);
+        }
+        root.setAlpha(1f);
         root.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
-                if (ring != null) ring.setVisibility(hasFocus ? View.VISIBLE : View.GONE);
                 v.animate()
                         .scaleX(hasFocus ? 1.06f : 1f)
                         .scaleY(hasFocus ? 1.06f : 1f)
                         .setDuration(hasFocus ? 180 : 120)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f))
                         .start();
+                if (ring == null) return;
+                ring.animate().cancel();
+                if (hasFocus) {
+                    ring.setVisibility(View.VISIBLE);
+                    ring.animate().alpha(1f).setDuration(140).start();
+                } else {
+                    ring.animate().alpha(0f).setDuration(120)
+                            .withEndAction(new Runnable() {
+                                @Override
+                                public void run() {
+                                    ring.setVisibility(View.INVISIBLE);
+                                }
+                            })
+                            .start();
+                }
             }
         });
 

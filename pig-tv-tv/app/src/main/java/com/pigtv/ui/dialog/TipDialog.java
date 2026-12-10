@@ -17,12 +17,22 @@ public class TipDialog extends BaseDialog {
         super(context);
         setContentView(R.layout.dialog_tip);
         setCanceledOnTouchOutside(false);
+        setCancelable(true);
         TextView tipInfo = findViewById(R.id.tipInfo);
-        TextView leftBtn = findViewById(R.id.leftBtn);
+        final TextView leftBtn = findViewById(R.id.leftBtn);
         TextView rightBtn = findViewById(R.id.rightBtn);
         tipInfo.setText(tip);
         leftBtn.setText(left);
         rightBtn.setText(right);
+        // 电视遥控器：弹窗弹出就把焦点放到左键上。
+        // 盒子/电视上窗口拿到了焦点、里面却没有聚焦的 View 时，方向键和 OK 全都不响应，
+        // 用户看到的就是「这个框怎么点都关不掉」，只好按 BACK 关，一按就落到退出逻辑。
+        setOnShowListener(new OnShowListener() {
+            @Override
+            public void onShow(DialogInterface dialog) {
+                leftBtn.requestFocus();
+            }
+        });
         leftBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

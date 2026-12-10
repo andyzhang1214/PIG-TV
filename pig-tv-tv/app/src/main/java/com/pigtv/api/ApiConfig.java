@@ -82,6 +82,19 @@ public class ApiConfig {
     private List<String> vipParseFlags;
     private List<IJKCode> ijkCodes;
     private String spider = null;
+    /** 真正生效的配置文件地址：多仓展开后是内层线路，相对路径按它补全 */
+    private String configBaseUrl = "";
+    /** github 加速前缀：raw.githubusercontent.com 在国内基本直连不通，
+     *  配置和组件都要能绕过去，否则用户填了地址只看到空首页。 */
+    private static final String[] GH_MIRRORS = {
+            "https://gh-proxy.com/",
+            "https://ghproxy.net/",
+            "https://ghfast.top/",
+    };
+    /** 正在试第几个镜像，-1 = 直连 */
+    private int cfgMirror = -1;
+    /** 用户填的配置地址（不带镜像前缀）；镜像重试时用它重新拼 */
+    private String cfgBaseUrl = "";
     public String wallpaper = "";
     public JsonArray livePlayHeaders;
     private final SourceBean emptyHome = new SourceBean();
@@ -158,6 +171,7 @@ public class ApiConfig {
     }
 
     public void loadConfig(boolean useCache, LoadConfigCallback callback, Activity activity) {
+        cfgMirror = -1;
         loadConfig(useCache, callback, activity, 0);
     }
 
@@ -194,13 +208,29 @@ public class ApiConfig {
         }
         File cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/" + MD5.encode(apiUrl));
         if (useCache && cache.exists()) {
-            try {
-                parseJson(apiUrl, cache);
-                callback.success();
-                return;
-            } catch (Throwable th) {
-                th.printStackTrace();
-            }
+            // 解析配置可能触发多仓的二次网络请求，必须在后台线程做。
+            // OkGo 的回调（NoCachePolicy）是投递到主线程的，主线程里发同步 HTTP
+            // 会直接抛 NetworkOnMainThreadException —— 它的 message 是 null，
+            // 日志里只看得到一句「拉取失败」，极难定位（模拟器上踩过）。
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        parseJson(apiUrl, cache);
+                        postMain(new Runnable() {
+                            @Override
+                            public void run() {
+                                callback.success();
+                            }
+                        });
+                    } catch (Throwable th) {
+                        th.printStackTrace();
+                        LOG.i("echo---本地缓存解析不了，改走网络");
+                        loadConfig(false, callback, activity, attempt);
+                    }
+                }
+            }).start();
+            return;
         }
         String TempKey = null, configUrl = "", pk = ";pk;";
         if (apiUrl.contains(pk)) {
@@ -224,6 +254,8 @@ public class ApiConfig {
         // 中文域名（盒子迷.top 等）必须先转 punycode：直接交给 OkHttp，SNI/TLS 阶段就
         // 握手失败，用户看到的就是「加载失败」。与手机端 ApiConfig 同一步骤。
         configUrl = toAsciiUrl(configUrl);
+        cfgBaseUrl = configUrl;
+        if (cfgMirror >= 0) configUrl = GH_MIRRORS[cfgMirror] + configUrl;
         System.out.println("API URL :" + configUrl);
         String configKey = TempKey;
         // 运营商 DNS 会间歇性劫持配置域名（返回 200 + HTML 拦截页），重试一次
@@ -233,67 +265,102 @@ public class ApiConfig {
                 .headers("Accept", requestAccept)
                 .execute(new AbsCallback<String>() {
                     @Override
-                    public void onSuccess(Response<String> response) {
-                        try {
-                            String json = response.body();
-                            parseJson(apiUrl, json);
-                            try {
-                                File cacheDir = cache.getParentFile();
-                                if (!cacheDir.exists())
-                                    cacheDir.mkdirs();
-                                if (cache.exists())
-                                    cache.delete();
-                                FileOutputStream fos = new FileOutputStream(cache);
-                                fos.write(json.getBytes("UTF-8"));
-                                fos.flush();
-                                fos.close();
-                            } catch (Throwable th) {
-                                th.printStackTrace();
-                            }
-                            callback.success();
-                        } catch (Throwable th) {
-                            th.printStackTrace();
-                            if (attempt < 1) {
-                                LOG.i("echo---解析配置失败，自动重试一次");
-                                loadConfig(useCache, callback, activity, attempt + 1);
-                                return;
-                            }
-                            // 网络通了、但拿回来的不是配置（站点把旧路径 301 到网页 /
-                            // 运营商塞了拦截页）。手机端启动是 loadConfig(true) 先吃缓存，
-                            // 所以同一个源手机看着正常、TV 直接空白。这里补一次缓存兜底，
-                            // 让两端表现一致：拿不到新配置就用上次成功的。
-                            if (cache.exists()) {
+                    public void onSuccess(final Response<String> response) {
+                        // 只取文本，解析放后台：解析里可能要多打一次网络（多仓展开）
+                        final String json = response.body();
+                        new Thread(new Runnable() {
+                            @Override
+                            public void run() {
                                 try {
-                                    LOG.i("echo---两次都拿不到配置，退回本地缓存");
-                                    parseJson(apiUrl, cache);
-                                    callback.success();
-                                    return;
-                                } catch (Throwable th2) {
-                                    th2.printStackTrace();
+                                    parseJson(apiUrl, json);
+                                    writeCache(cache, json);
+                                    postMain(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            callback.success();
+                                        }
+                                    });
+                                } catch (Throwable th) {
+                                    th.printStackTrace();
+                                    LOG.e("echo---解析配置失败 " + th.getMessage());
+                                    if (attempt < 1) {
+                                        LOG.i("echo---解析配置失败，自动重试一次");
+                                        loadConfig(useCache, callback, activity, attempt + 1);
+                                        return;
+                                    }
+                                    // 网络通了、但拿回来的不是配置（站点把旧路径 301 到网页 /
+                                    // 运营商塞了拦截页）。这里补一次缓存兜底：拿不到新配置就用上次成功的。
+                                    if (cache.exists()) {
+                                        try {
+                                            LOG.i("echo---两次都拿不到配置，退回本地缓存");
+                                            parseJson(apiUrl, cache);
+                                            postMain(new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    callback.success();
+                                                }
+                                            });
+                                            return;
+                                        } catch (Throwable th2) {
+                                            th2.printStackTrace();
+                                        }
+                                    }
+                                    if (switchToNextMirror(cfgBaseUrl)) {
+                                        loadConfig(useCache, callback, activity, 0);
+                                        return;
+                                    }
+                                    final String detail = th.getMessage() == null ? "" : th.getMessage();
+                                    postMain(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            callback.error("解析配置失败\n" + detail);
+                                        }
+                                    });
                                 }
                             }
-                            callback.error("解析配置失败");
-                        }
+                        }).start();
                     }
 
                     @Override
-                    public void onError(Response<String> response) {
+                    public void onError(final Response<String> response) {
                         super.onError(response);
-                        if (cache.exists()) {
-                            try {
-                                parseJson(apiUrl, cache);
-                                callback.success();
-                                return;
-                            } catch (Throwable th) {
-                                th.printStackTrace();
+                        new Thread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (cache.exists()) {
+                                    try {
+                                        parseJson(apiUrl, cache);
+                                        LOG.i("echo---拉取失败，退回本地缓存");
+                                        postMain(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                callback.success();
+                                            }
+                                        });
+                                        return;
+                                    } catch (Throwable th) {
+                                        th.printStackTrace();
+                                    }
+                                }
+                                if (attempt < 1) {
+                                    LOG.i("echo---拉取配置失败，自动重试一次");
+                                    loadConfig(useCache, callback, activity, attempt + 1);
+                                    return;
+                                }
+                                if (switchToNextMirror(cfgBaseUrl)) {
+                                    loadConfig(useCache, callback, activity, 0);
+                                    return;
+                                }
+                                final String detail = response.getException() != null
+                                        ? response.getException().getMessage() : "";
+                                postMain(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        callback.error("拉取配置失败\n" + detail);
+                                    }
+                                });
                             }
-                        }
-                        if (attempt < 1) {
-                            LOG.i("echo---拉取配置失败，自动重试一次");
-                            loadConfig(useCache, callback, activity, attempt + 1);
-                            return;
-                        }
-                        callback.error("拉取配置失败\n" + (response.getException() != null ? response.getException().getMessage() : ""));
+                        }).start();
                     }
 
                     public String convertResponse(okhttp3.Response response) throws Throwable {
@@ -653,7 +720,8 @@ public class ApiConfig {
                         && System.currentTimeMillis() - part.lastModified() > 12 * 3600_000L) {
                     part.delete();
                 }
-                r = JarFetcher.fetch(realUrl, part, md5);
+                // github 直链在国内容易被墙/限速：直连不行就换镜像（有 md5 才换）
+                r = JarFetcher.fetchOrMirror(realUrl, part, md5);
             }
 
             lastJarDiag = r.diag == null ? "" : r.diag;
@@ -840,7 +908,11 @@ public class ApiConfig {
      * 首页记住的 HOME_API 才不会每次启动都漂走。
      */
     private JsonObject rootConfig(String apiUrl, String jsonStr) {
-        String body = jsonStr == null ? "" : jsonStr.trim();
+        return rootConfig(apiUrl, jsonStr, 0);
+    }
+
+    private JsonObject rootConfig(String apiUrl, String jsonStr, int depth) {
+        String body = stripJsonComments(trimBom(jsonStr == null ? "" : jsonStr));
         if (body.startsWith("<")) {
             if (body.contains("<rss") || body.contains("<list>") || body.contains("<video>")) {
                 return singleSiteConfig(apiUrl, 0);
@@ -855,10 +927,257 @@ public class ApiConfig {
         }
         if (cfg == null) throw new IllegalStateException("返回的既不是配置也不是采集接口");
         if (cfg.has("video") || cfg.has("sites")) return cfg;
+        // 多仓（影视仓/猫影视的「一个壳里套 N 条线路」）：
+        //   {"urls":[{"url":"…tv.php","name":"❤VIP❤"}]}
+        // 它本身没有 sites，以前直接当「不是配置」弹解析失败。
+        if (cfg.has("urls") && depth < 3) return expandRepo(apiUrl, cfg, depth);
         // macCMS 的标志是 class（分类表）：list 可能是空数组，但 class 一定在
         if (cfg.has("class")) return singleSiteConfig(apiUrl, 1);
         // 剩下的原样返回，让下面的标准解析去暴露问题
         return cfg;
+    }
+
+    /** Windows 记事本存出来的配置带 UTF-8 BOM，直接 trim() 去不掉，
+     *  Gson 会在第一个字符上就抛异常 —— 表现和「配置坏了」一模一样。 */
+    private static String trimBom(String s) {
+        if (s == null) return "";
+        int i = 0;
+        while (i < s.length() && (s.charAt(i) == '\uFEFF' || s.charAt(i) <= ' ')) i++;
+        return i == 0 ? s.trim() : s.substring(i).trim();
+    }
+
+    /**
+     * 不少配置在 JSON 前面写几行 {@code //} 说明（老刘备、小盒子都是这样）。
+     * Gson 严格模式碰到行首 {@code //} 直接抛异常，用户只看到「解析配置失败」。
+     * 只处理行首，避免把 {@code http://} 里的斜杠当注释切掉。
+     */
+    private static String stripJsonComments(String s) {
+        if (s == null) return "";
+        if (s.indexOf("//") < 0) return s;
+        StringBuilder sb = new StringBuilder(s.length());
+        for (String line : s.split("\n", -1)) {
+            if (line.trim().startsWith("//")) continue;
+            sb.append(line).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static boolean isGithubUrl(String url) {
+        if (url == null) return false;
+        String u = url.toLowerCase();
+        return u.contains("//raw.githubusercontent.com/")
+                || u.contains("//github.com/")
+                || u.contains("//objects.githubusercontent.com/");
+    }
+
+    /** 还有下一个镜像就换过去并返回 true；不是 github 地址或镜像用完了返回 false */
+    private boolean switchToNextMirror(String origin) {
+        if (!isGithubUrl(origin)) return false;
+        if (cfgMirror + 1 >= GH_MIRRORS.length) return false;
+        cfgMirror++;
+        LOG.i("echo---配置直连失败，改用镜像 " + GH_MIRRORS[cfgMirror]);
+        return true;
+    }
+
+    /**
+     * 配置里的相对地址（{@code ./fty.jar}、{@code ../lib/x.js}）按配置文件所在目录补全，
+     * 这是 TVBox 的通用约定。以前原样丢给 OkGo，只会得到
+     * {@code Expected URL scheme 'http' or 'https'}：站点列表全在，点开全空。
+     * {@code ;md5;xxx} 尾巴单独保留。
+     */
+    private static String resolveFromConfig(String base, String value) {
+        if (value == null) return "";
+        String v = value.trim();
+        if (v.isEmpty()) return v;
+        int md5Idx = v.indexOf(";md5;");
+        String url = md5Idx >= 0 ? v.substring(0, md5Idx).trim() : v;
+        String tail = md5Idx >= 0 ? v.substring(md5Idx) : "";
+        if (url.startsWith("http://") || url.startsWith("https://")) return toAsciiUrl(url) + tail;
+        if (!(url.startsWith("./") || url.startsWith("../") || url.startsWith("/"))) return v;
+        String b = base == null ? "" : base.trim();
+        int pk = b.indexOf(";pk;");
+        if (pk >= 0) b = b.substring(0, pk);
+        if (!b.startsWith("http")) return v;
+        try {
+            java.net.URI uri = java.net.URI.create(toAsciiUrl(b));
+            // 配置地址常常写成 http://site/xhz（目录，但没结尾斜杠）：
+            // 末尾那段不含点就当目录，避免把默认文件当成文件解析成上层路径
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            if (!path.endsWith("/")) {
+                String last = path.substring(path.lastIndexOf('/') + 1);
+                if (last.indexOf('.') < 0) uri = java.net.URI.create(toAsciiUrl(b) + "/");
+            }
+            java.net.URI r = uri.resolve(url);
+            if (r != null) return r.toString() + tail;
+        } catch (Throwable th) {
+            LOG.i("echo---相对地址补全失败 " + url);
+        }
+        return v;
+    }
+
+    /**
+     * 展开多仓壳。依次试每条线路，第一条能解析出 sites 的就用；
+     * 上次跑通的线路记在 Hawk 里，下次先试它，避免每次都先撞一遍坏线路。
+     */
+    private JsonObject expandRepo(String apiUrl, JsonObject shell, int depth) {
+        List<String> lines = new ArrayList<>();
+        try {
+            JsonArray arr = shell.getAsJsonArray("urls");
+            for (JsonElement el : arr) {
+                if (el == null || el.isJsonNull()) continue;
+                String u = "";
+                if (el.isJsonPrimitive()) {
+                    u = el.getAsString();
+                } else if (el.isJsonObject()) {
+                    JsonObject o = el.getAsJsonObject();
+                    u = DefaultConfig.safeJsonString(o, "url", "");
+                }
+                u = u == null ? "" : u.trim();
+                // 只认网络线路；assets:// 这类本地壳没有对应文件，试了也是白试
+                if (u.length() > 8 && (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("clan")))
+                    lines.add(u);
+            }
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
+        if (lines.isEmpty()) throw new IllegalStateException("这是多仓入口，但里面没有可用的线路地址");
+
+        // 上次成功的线路优先
+        String memo = "";
+        try {
+            memo = Hawk.get("repo_line_" + MD5.encode(apiUrl == null ? "" : apiUrl), "");
+        } catch (Throwable ignored) {
+        }
+        if (!TextUtils.isEmpty(memo) && lines.contains(memo)) {
+            lines.remove(memo);
+            lines.add(0, memo);
+        }
+
+        String firstError = "";
+        for (String line : lines) {
+            try {
+                JsonObject sub = loadRepoLine(line, depth + 1);
+                if (sub != null && (sub.has("sites") || sub.has("video"))) {
+                    try {
+                        Hawk.put("repo_line_" + MD5.encode(apiUrl == null ? "" : apiUrl), line);
+                    } catch (Throwable ignored) {
+                    }
+                    LOG.i("echo---多仓展开成功：" + line);
+                    configBaseUrl = line;
+                    return sub;
+                }
+                if (firstError.isEmpty()) firstError = hostOf(line) + "：返回的不是配置";
+            } catch (Throwable th) {
+                if (firstError.isEmpty())
+                    firstError = hostOf(line) + "：" + (th.getMessage() == null ? "拉取失败" : th.getMessage());
+                LOG.e("echo---多仓线路失败 " + line + " " + th.getMessage());
+            }
+        }
+        throw new IllegalStateException("这是多仓入口，里面的线路都拉不到（" + firstError + "）");
+    }
+
+    /** 拉多仓里的一条线路，并解析成真正的配置；成功的结果落盘，下次断网也能起来 */
+    private JsonObject loadRepoLine(String rawLine, int depth) throws Throwable {
+        String line = rawLine == null ? "" : rawLine.trim();
+        String configKey = null;
+        if (line.contains(";pk;")) {
+            String[] a = line.split(";pk;");
+            line = a[0];
+            configKey = a.length > 1 ? a[1] : null;
+        }
+        if (line.startsWith("clan")) line = clanToAddress(line);
+        else if (!line.startsWith("http")) line = "http://" + line;
+        line = toAsciiUrl(line);
+
+        File cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/repo_" + MD5.encode(line));
+        // 12 小时内直接用缓存：多仓壳本身很小，但每次启动都多打一次二级请求，
+        // 冷启动会明显变慢。超过就重拉 —— 否则线路里增删了站点，用户永远看不到。
+        boolean fresh = cache.exists()
+                && System.currentTimeMillis() - cache.lastModified() < 12L * 3600L * 1000L;
+        if (fresh) {
+            try {
+                return rootConfig(line, readText(cache), depth);
+            } catch (Throwable th) {
+                LOG.i("echo---多仓线路缓存不可用，改走网络 " + th.getMessage());
+            }
+        }
+        // 同步拉取：调用方（配置回调 / 解析线程）本来就不在主线程。
+        // OkGo 的同步 execute() 返回的是 okhttp3.Response（不是带回调的那个包装），
+        // 直接取 body 文本，别再走一次 Gson。
+        String rawBody;
+        try {
+            okhttp3.Response raw = OkGo.<String>get(line)
+                    .headers("User-Agent", UA_CLIENT)
+                    .headers("Accept", requestAccept)
+                    .execute();
+            try {
+                if (raw == null || raw.body() == null)
+                    throw new IllegalStateException("HTTP 无响应");
+                if (!raw.isSuccessful())
+                    throw new IllegalStateException("HTTP " + raw.code());
+                rawBody = raw.body().string();
+            } finally {
+                if (raw != null) raw.close();
+            }
+        } catch (Throwable th) {
+            // 网络不行就退回旧缓存（过期也先用着，总比整屏空白强）
+            if (cache.exists()) {
+                LOG.i("echo---多仓线路拉取失败，退回缓存 " + th.getMessage());
+                return rootConfig(line, readText(cache), depth);
+            }
+            throw th;
+        }
+        String body = FindResult(rawBody, configKey);
+        body = fixContentPath(line, body);
+        if (TextUtils.isEmpty(body) || !body.trim().startsWith("{"))
+            throw new IllegalStateException("返回的不是 JSON");
+        JsonObject sub = rootConfig(line, body, depth);
+        // 只有真配置才值得存：被劫持的拦截页 JSON 不该顶掉好缓存
+        if (sub != null && (sub.has("sites") || sub.has("video"))) {
+            try {
+                writeText(cache, body);
+            } catch (Throwable th) {
+                th.printStackTrace();
+            }
+        }
+        return sub;
+    }
+
+    /** 回主线程：OkGo 的回调本来在主线程，多仓展开后要从后台线程回来 */
+    private static void postMain(Runnable r) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            r.run();
+            return;
+        }
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(r);
+    }
+
+    /** 写配置缓存：目录先建、旧文件先删。写失败不抛，缓存坏了下次会重拉 */
+    private void writeCache(File cache, String json) {
+        try {
+            File dir = cache.getParentFile();
+            if (dir != null && !dir.exists()) dir.mkdirs();
+            if (cache.exists()) cache.delete();
+            writeText(cache, json);
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
+    }
+
+    private static String readText(File f) throws Throwable {
+        BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        String s;
+        while ((s = br.readLine()) != null) sb.append(s).append("\n");
+        br.close();
+        return sb.toString();
+    }
+
+    private static void writeText(File f, String body) throws Throwable {
+        FileOutputStream fos = new FileOutputStream(f);
+        fos.write(body.getBytes("UTF-8"));
+        fos.flush();
+        fos.close();
     }
 
     /** 把单个采集接口包成「一站配置」。type 0 = XML(videolist)，1 = JSON(detail) */
@@ -965,11 +1284,13 @@ public class ApiConfig {
 
     private void parseJson(String apiUrl, String jsonStr) {
 //        pyLoader.setConfig(jsonStr);
+        configBaseUrl = apiUrl == null ? "" : apiUrl;
         // 定位「解析配置失败」：把实际收到的响应开头打出来（间歇性拿到非 JSON 时一眼可见）
         LOG.i("echo---config resp len=" + (jsonStr == null ? -1 : jsonStr.length())
                 + " head=[" + (jsonStr == null ? "null" : jsonStr.substring(0, Math.min(120, jsonStr.length()))) + "]");
         // 非 JSON 响应整包落盘，pull 出来看到底是什么页
-        if (jsonStr != null && !jsonStr.trim().startsWith("{")) {
+        String probe = stripJsonComments(trimBom(jsonStr == null ? "" : jsonStr));
+        if (!probe.startsWith("{") && !probe.startsWith("[")) {
             try {
                 java.io.File dbg = new java.io.File(App.getInstance().getFilesDir(), "debug_resp.html");
                 java.io.FileOutputStream fos = new java.io.FileOutputStream(dbg);
@@ -982,10 +1303,10 @@ public class ApiConfig {
         }
         JsonObject infoJson = rootConfig(apiUrl, jsonStr);
         jarCache = DefaultConfig.safeJsonString(infoJson, "jarCache", "true");
-        // spider
-        spider = DefaultConfig.safeJsonString(infoJson, "spider", "");
-        // wallpaper
-        wallpaper = DefaultConfig.safeJsonString(infoJson, "wallpaper", "");
+        // spider（相对路径按配置目录补全，见 resolveFromConfig）
+        spider = resolveFromConfig(configBaseUrl, DefaultConfig.safeJsonString(infoJson, "spider", ""));
+        // wallpaper 同理：有的配置写 ./img/bg.png
+        wallpaper = resolveFromConfig(configBaseUrl, DefaultConfig.safeJsonString(infoJson, "wallpaper", ""));
         // 直播播放请求头
         livePlayHeaders = infoJson.getAsJsonArray("livePlayHeaders");
         // 单接口包出来的配置没有这个键；LivePlayActivity 会直接 toString()，null 会 NPE
@@ -998,7 +1319,18 @@ public class ApiConfig {
         mHomeSource = null;
         SourceBean firstSite = null;
         jsSiteSkipped = 0;
-        JsonArray sites = infoJson.has("video") ? infoJson.getAsJsonObject("video").getAsJsonArray("sites") : infoJson.get("sites").getAsJsonArray();
+        // 站点表：标准配置在顶层 sites，老版（猫影视）包一层 video.sites。
+        // 两种都缺就不是能用的配置——以前这里直接 getAsJsonArray() 抛 NPE，
+        // 用户看到的是笼统的「解析配置失败」，看不出是「这地址里根本没有站点」。
+        JsonArray sites = null;
+        if (infoJson.has("video") && infoJson.get("video").isJsonObject()) {
+            JsonObject v = infoJson.getAsJsonObject("video");
+            if (v.has("sites") && v.get("sites").isJsonArray()) sites = v.getAsJsonArray("sites");
+        }
+        if (sites == null && infoJson.has("sites") && infoJson.get("sites").isJsonArray())
+            sites = infoJson.getAsJsonArray("sites");
+        if (sites == null)
+            throw new IllegalStateException("配置里没有站点列表");
         for (JsonElement opt : sites) {
             JsonObject obj = (JsonObject) opt;
             // 本机这版 quickjs 求值 ES module 时会在 native 层 SIGSEGV
@@ -1426,12 +1758,17 @@ public class ApiConfig {
         }
     }
 
-    /** qist 站点已下线；高天流云是纯 JS 源（本机 JS 引擎会崩）。两者留在 Hawk 里都是死路，清掉回落内置源 */
+    /**
+     * qist 站点已下线，留在 Hawk 里是死路，清掉回落内置源。
+     * 高天流云以前也在这里被清掉，理由是「纯 JS 源、JS 引擎会崩」；
+     * 现在 JS 站在建站阶段就被 isJsSite 跳过了，不会再崩，
+     * 它的 71 个 csp_ 站是能用的，所以不再拉黑。
+     */
     private void migrateLegacyApiUrl() {
         try {
             String cur = Hawk.get(HawkConfig.API_URL, "");
             if (TextUtils.isEmpty(cur)) return;
-            if (cur.contains("qist.wyfc.qzz.io") || cur.contains("gaotianliuyun/gao")) {
+            if (cur.contains("qist.wyfc.qzz.io")) {
                 Hawk.delete(HawkConfig.API_URL);
                 System.out.println("ApiUrl : 清掉不可用的源 " + cur);
             }

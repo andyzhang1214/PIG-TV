@@ -734,6 +734,54 @@ public class HomeActivity extends BaseActivity {
 
     private boolean dataInitOk = false;
     private boolean jarInitOk = false;
+    /** 接口报错弹窗：全屏只有一个实例，关的时候真 dismiss（hide 只隐藏窗口，窗口还挂着） */
+    private TipDialog tipDialog;
+    /** 配置彻底失败（用户点了取消）：别再自动重拉 */
+    private boolean configFailed = false;
+    /** 用户主动连按两次 BACK 退出 */
+    private boolean exiting = false;
+
+    private void dismissTipDialog() {
+        try {
+            if (tipDialog != null && tipDialog.isShowing()) tipDialog.dismiss();
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
+        tipDialog = null;
+    }
+
+    /** 底层异常文案翻成人话，别把「解析配置失败」原样甩给用户 */
+    private String humanizeConfigError(String msg) {
+        if (msg == null) return "";
+        if (msg.contains("解析配置失败")) {
+            // 后面跟的是具体原因（多仓线路全拉不到 / 配置里没有站点列表），别丢
+            String detail = msg.replace("解析配置失败", "").trim();
+            String body = getString(R.string.hm_cfg_fail_body);
+            return detail.isEmpty() ? body : body + "\n" + detail;
+        }
+        if (msg.contains("拉取配置失败")) {
+            String detail = msg.replace("拉取配置失败", "").trim();
+            return detail.isEmpty()
+                    ? getString(R.string.hm_cfg_fetch_fail_body)
+                    : getString(R.string.hm_cfg_fetch_fail_body) + "\n" + detail;
+        }
+        return msg;
+    }
+
+    /** 配置彻底失败：关掉弹窗、给空态和下一步，别让用户只能按 BACK */
+    private void showConfigFailed(String raw) {
+        configFailed = true;
+        dataInitOk = true;
+        jarInitOk = true;
+        dismissTipDialog();
+        if (!android.text.TextUtils.isEmpty(raw)) LOG.e("echo---config failed: " + raw);
+        try {
+            refreshEmpty();
+            Toast.makeText(this, getString(R.string.hm_cfg_fail_toast), Toast.LENGTH_LONG).show();
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
+    }
 
     boolean isNetworkAvailable() {
         ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
@@ -744,6 +792,11 @@ public class HomeActivity extends BaseActivity {
     private void initData() {
         updateNetPill();
 
+        // 用户已经关掉报错弹窗了：别再自动重拉一遍、再弹一次同样的框
+        if (configFailed) {
+            showConfigFailed(null);
+            return;
+        }
         if (dataInitOk && jarInitOk) {
             sourceViewModel.getSort(ApiConfig.get().getHomeSourceBean().getKey());
             if (hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
@@ -802,7 +855,6 @@ public class HomeActivity extends BaseActivity {
             return;
         }
         ApiConfig.get().loadConfig(useCacheConfig, new ApiConfig.LoadConfigCallback() {
-            TipDialog dialog = null;
 
             @Override
             public void retry() {
@@ -816,6 +868,7 @@ public class HomeActivity extends BaseActivity {
 
             @Override
             public void success() {
+                configFailed = false;
                 dataInitOk = true;
                 if (ApiConfig.get().getSpider().isEmpty()) {
                     jarInitOk = true;
@@ -830,7 +883,8 @@ public class HomeActivity extends BaseActivity {
 
             @Override
             public void error(String msg) {
-                if (msg.equalsIgnoreCase("-1")) {
+                final String raw = msg == null ? "" : msg;
+                if (raw.equalsIgnoreCase("-1")) {
                     mHandler.post(new Runnable() {
                         @Override
                         public void run() {
@@ -841,50 +895,43 @@ public class HomeActivity extends BaseActivity {
                     });
                     return;
                 }
+                final String tip = humanizeConfigError(raw);
                 mHandler.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (dialog == null)
-                            dialog = new TipDialog(HomeActivity.this, msg, getString(R.string.hm_retry), getString(R.string.hm_cancel), new TipDialog.OnListener() {
-                                @Override
-                                public void left() {
-                                    mHandler.post(new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            initData();
-                                            dialog.hide();
-                                        }
-                                    });
-                                }
+                        if (isFinishing() || isDestroyed()) return;
+                        // 只留一个弹窗实例：重试一次就会再走一遍 loadConfig，
+                        // 以前每次新建一个、旧的只 hide() 不 dismiss，窗口越堆越多，
+                        // 表现就是「框关不掉」，再按 BACK 就落到 doExit() 退出 App。
+                        dismissTipDialog();
+                        tipDialog = new TipDialog(HomeActivity.this, tip,
+                                getString(R.string.hm_retry), getString(R.string.hm_cancel),
+                                new TipDialog.OnListener() {
+                                    @Override
+                                    public void left() {
+                                        dismissTipDialog();
+                                        configFailed = false;
+                                        dataInitOk = false;
+                                        jarInitOk = false;
+                                        mHandler.post(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                initData();
+                                            }
+                                        });
+                                    }
 
-                                @Override
-                                public void right() {
-                                    dataInitOk = true;
-                                    jarInitOk = true;
-                                    mHandler.post(new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            initData();
-                                            dialog.hide();
-                                        }
-                                    });
-                                }
+                                    @Override
+                                    public void right() {
+                                        showConfigFailed(raw);
+                                    }
 
-                                @Override
-                                public void cancel() {
-                                    dataInitOk = true;
-                                    jarInitOk = true;
-                                    mHandler.post(new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            initData();
-                                            dialog.hide();
-                                        }
-                                    });
-                                }
-                            });
-                        if (!dialog.isShowing())
-                            dialog.show();
+                                    @Override
+                                    public void cancel() {
+                                        showConfigFailed(raw);
+                                    }
+                                });
+                        tipDialog.show();
                     }
                 });
             }
@@ -1046,6 +1093,11 @@ public class HomeActivity extends BaseActivity {
 
     @Override
     public void onBackPressed() {
+        // 接口报错框还在：BACK 只关框，不许落到 doExit()（连按两次会直接杀进程）
+        if (tipDialog != null && tipDialog.isShowing()) {
+            dismissTipDialog();
+            return;
+        }
         if (isLoading()) {
             refreshEmpty();
             return;
@@ -1073,6 +1125,7 @@ public class HomeActivity extends BaseActivity {
 
     private void doExit() {
         if (System.currentTimeMillis() - mExitTime < 2000) {
+            exiting = true;
             AppManager.getInstance().finishAllActivity();
             EventBus.getDefault().unregister(this);
             ControlManager.get().stopServer();
@@ -1153,9 +1206,11 @@ public class HomeActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        dismissTipDialog();
         EventBus.getDefault().unregister(this);
-        AppManager.getInstance().appExit(0);
-        ControlManager.get().stopServer();
+        // 只有用户连按两次 BACK 才杀进程：以前任何一次销毁都 appExit()，
+        // 从设置返回首页（先 finishAllActivity 再起新首页）会把新首页一起杀掉
+        if (exiting) AppManager.getInstance().appExit(0);
     }
 
     // =====================================================================

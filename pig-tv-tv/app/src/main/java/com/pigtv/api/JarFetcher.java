@@ -67,6 +67,10 @@ public final class JarFetcher {
     private static final int MAX_DRY = 10;
     /** 一轮下载的总时长预算。超过就先收工，让页面把已有进度显示出来 */
     private static final long TOTAL_BUDGET_MS = 210_000L;
+    /** 直连 github 时给的预算：够判断「到底通不通」就行，通不动就换镜像 */
+    private static final long GITHUB_DIRECT_BUDGET_MS = 45_000L;
+    /** 镜像的预算，比直连宽松：镜像本身是分段重定向，起步慢一点 */
+    private static final long MIRROR_BUDGET_MS = 150_000L;
     /** 分段续传的起始粒度，以及能缩到的最小粒度 */
     private static final long CHUNK_START = 128 * 1024L;
     private static final long CHUNK_MIN = 16 * 1024L;
@@ -91,6 +95,8 @@ public final class JarFetcher {
     }
 
     public static final class Result {
+        /** 走镜像成功时记下用的是哪个前缀（诊断/复现用） */
+        public String viaMirror = "";
         /** md5 校验通过（或接口没给 md5） */
         public boolean ok;
         /** 拿到的文件（可能不完整，调用方可以再拿去试着 load 一次） */
@@ -144,6 +150,49 @@ public final class JarFetcher {
      * @param md5 接口给的 md5，空串表示不校验
      */
     public static Result fetch(String url, File dest, String md5) {
+        return fetch(url, dest, md5, TOTAL_BUDGET_MS);
+    }
+
+    /**
+     * 先直连，失败且是 github 地址就换国内镜像再试一遍。
+     * <p>只在配置声明了 md5 时才换源：md5 能兜住完整性，否则宁可失败也不从
+     * 第三方镜像装一段会当代码执行的包。</p>
+     */
+    public static Result fetchOrMirror(String url, File dest, String md5) {
+        boolean canMirror = md5 != null && !md5.isEmpty() && isGithubUrl(url);
+        Result r = fetch(url, dest, md5, canMirror ? GITHUB_DIRECT_BUDGET_MS : TOTAL_BUDGET_MS);
+        if (r.ok || !canMirror) return r;
+        for (String m : mirrorsOf(url)) {
+            Result r2 = fetch(m, dest, md5, MIRROR_BUDGET_MS);
+            String prefix = "直连失败(" + r.diag + ") → 镜像 ";
+            r2.diag = prefix + r2.diag;
+            r2.viaMirror = m;
+            if (r2.ok) return r2;
+            r = r2;
+        }
+        return r;
+    }
+
+    private static boolean isGithubUrl(String url) {
+        if (url == null) return false;
+        String u = url.toLowerCase();
+        return u.contains("//raw.githubusercontent.com/")
+                || u.contains("//github.com/")
+                || u.contains("//objects.githubusercontent.com/")
+                || u.contains("//githubusercontent.com/");
+    }
+
+    /** 国内常用的 github 加速前缀；镜像会原样转发 Range，续传还能接着用 */
+    private static String[] mirrorsOf(String url) {
+        String u = url.startsWith("http://") ? "https://" + url.substring(7) : url;
+        return new String[]{
+                "https://gh-proxy.com/" + u,
+                "https://ghproxy.net/" + u,
+                "https://ghfast.top/" + u,
+        };
+    }
+
+    public static Result fetch(String url, File dest, String md5, long budgetMs) {
         Result r = new Result();
         StringBuilder diag = new StringBuilder();
         String target = ApiConfig.toAsciiUrl(url);
@@ -154,14 +203,14 @@ public final class JarFetcher {
         boolean rangeOk = true;      // 服务器认不认 Range
         int dry = 0;                 // 连续无进展次数
         long best = dest.exists() ? dest.length() : 0;   // 历史最好成绩，用来判断"有没有进展"
-        long deadline = System.currentTimeMillis() + TOTAL_BUDGET_MS;
+        long deadline = System.currentTimeMillis() + budgetMs;
 
         for (int attempt = 1; attempt <= MAX_ATTEMPT; attempt++) {
             r.attempts = attempt;
             long have = dest.exists() ? dest.length() : 0;
             if (r.expected > 0 && have >= r.expected) break;      // 长度够了，去校验
             if (System.currentTimeMillis() > deadline) {
-                diag.append("总时长超过").append(TOTAL_BUDGET_MS / 1000).append("秒; ");
+                diag.append("总时长超过").append(budgetMs / 1000).append("秒; ");
                 break;
             }
 

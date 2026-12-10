@@ -9,9 +9,10 @@ android {
     defaultConfig {
         applicationId 'com.github.tvbox.osc.tk.phone'
         targetSdkVersion 28
-        // versionCode 对应 1.2.3 = 1123；必须 ≥ 已装包的 versionCode 才能覆盖安装（旧包都是 1）
-        versionCode 1123
-        versionName "1.2.3"
+        // versionCode 对应 1.2.4 = 1124；必须 ≥ 已装包的 versionCode 才能覆盖安装（旧包都是 1）
+        // 1.2.4：与 TV 1.4.2 同步 —— 多仓展开、第三方配置兼容、推荐源 7 个
+        versionCode 1124
+        versionName "1.2.4"
         multiDexEnabled true
         //设置room的Schema的位置
         javaCompileOptions {

@@ -343,6 +343,14 @@
     <string name="v8_hero_none_desc">接口连上了，但首页推荐和分类都没给出影片。在顶栏换一个片源试试。</string>
     <string name="v8_hero_connecting">正在连接接口，稍等一下…</string>
     <string name="v8_hint_home_none">接口没有响应 · MENU 换片源 · BACK 退出</string>
+    <!-- 接口配置彻底失败（弹窗点「取消」/ 按 BACK 关掉之后落到这里） -->
+    <string name="v8_cfg_fail_body">这个地址拿不到能用的配置：返回的既不是 TVBox 配置，也不是采集接口。\n可能是站点拦截了请求，或者地址已经失效。</string>
+    <string name="v8_cfg_fetch_fail_body">连不上这个接口地址（网络不通，或域名已经失效）。</string>
+    <string name="v8_hero_fail_tag">接口不可用</string>
+    <string name="v8_hero_fail_title">接口解析失败</string>
+    <string name="v8_hero_fail_desc">按 MENU 进设置改接口地址，或者换一个片源。</string>
+    <string name="v8_hint_home_fail">接口解析失败 · MENU 进设置改地址 · BACK 退出</string>
+    <string name="v8_cfg_no_sites">接口没解析出来，先去设置里改接口地址</string>
 
     <!-- ================= 首页 v10（顶栏标签页 / 历史） ================= -->
     <string name="v8_nav_hist">历史</string>

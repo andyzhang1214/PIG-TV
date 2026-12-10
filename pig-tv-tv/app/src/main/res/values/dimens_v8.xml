@@ -135,6 +135,10 @@
     <dimen name="v8_wall_name">19mm</dimen>
     <dimen name="v8_wall_name_mt">4.6mm</dimen>
     <dimen name="v8_wall_sub">15mm</dimen>
+    <!-- 海报自身的圆角（= styles.xml 里 PosterRound 的 cornerSize）。
+         焦点环必须用同一个数，否则环的四个角会鼓到海报圆角外面，
+         看上去就是「图上又套了一个框」。 -->
+    <dimen name="v8_poster_radius">7.9mm</dimen>
 
     <!-- ============ 筛选弹层（影视页 → 按 OK 打开） ============ -->
     <!-- 面板左右各留 150mm、上下各留 70mm：1080p 上正好 938 × 545mm，

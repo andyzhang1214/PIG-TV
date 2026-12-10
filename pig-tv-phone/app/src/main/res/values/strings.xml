@@ -9,6 +9,10 @@
     <string name="hm_notok">Load Fail</string>
     <string name="hm_retry">Retry</string>
     <string name="hm_cancel">Cancel</string>
+    <!-- 接口配置彻底失败后的提示（弹窗点「取消」/ 按 BACK 关掉之后） -->
+    <string name="hm_cfg_fail_body">这个地址拿不到能用的配置：返回的既不是 TVBox 配置，也不是采集接口。\n可能是站点拦截了请求，或者地址已经失效。</string>
+    <string name="hm_cfg_fetch_fail_body">连不上这个接口地址（网络不通，或域名已经失效）。</string>
+    <string name="hm_cfg_fail_toast">接口不可用，可以在设置里改接口地址</string>
     <string name="hm_exit">Press BACK again to EXIT</string>
     <string name="hm_exit_live">Press BACK again to exit LiveTV</string>
     <string name="hm_date1">dd MMM</string>

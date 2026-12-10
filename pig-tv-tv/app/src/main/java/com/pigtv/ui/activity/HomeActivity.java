@@ -1143,7 +1143,15 @@ public class HomeActivity extends BaseActivity {
             if (seen.add(videoKey(v))) recItems.add(v);
         }
         recAdapter.setData(recItems, false, null);
-        if (onRecPage() && !recItems.isEmpty()) setHero(recItems.get(0), false);
+        if (onRecPage() && !recItems.isEmpty()) {
+            setHero(recItems.get(0), false);
+            // 内容到位就把「接口没有响应 / 这个片源没有内容」那行换回来：
+            // 首轮失败、后面重载成功时，它以前会一直挂到下次进首页。
+            configFailed = false;
+            hintBar.setVisibility(View.VISIBLE);
+            hintBar.setAlpha(1f);
+            hintBar.setText(R.string.v8_hint_rec);
+        }
 
         // ---- 2. 不够一屏（或者压根没有推荐位）→ 从第一个真实分类补一页 ----
         if (recItems.size() >= REC_FILL_MIN) return;
@@ -2167,6 +2175,13 @@ public class HomeActivity extends BaseActivity {
 
     @Override
     public void onBackPressed() {
+        // 接口报错框还在屏幕上：BACK 只关这个框。
+        // 以前没有这一步，框没拿到焦点时 BACK 直接落到底下这一层，
+        // 连按两次就把 App 杀了 —— 用户看到的就是「点取消就退出」。
+        if (tipDialog != null && tipDialog.isShowing()) {
+            dismissTipDialog();
+            return;
+        }
         if (isLoading()) {
             refreshEmpty();
             return;
@@ -2192,6 +2207,7 @@ public class HomeActivity extends BaseActivity {
 
     private void doExit() {
         if (System.currentTimeMillis() - mExitTime < 2000) {
+            exiting = true;
             AppManager.getInstance().finishAllActivity();
             EventBus.getDefault().unregister(this);
             ControlManager.get().stopServer();
@@ -2245,6 +2261,8 @@ public class HomeActivity extends BaseActivity {
     private boolean skipNextUpdate = false;
     private boolean dataInitOk = false;
     private boolean jarInitOk = false;
+    /** 用户主动按两次 BACK 退出：只有这种情况下 onDestroy 才杀进程 */
+    private boolean exiting = false;
 
     /** 骨架已经放出来但接口一直不回：到点把「正在连接」改成实话 */
     private final Runnable mInitTimeoutRun = new Runnable() {
@@ -2265,6 +2283,12 @@ public class HomeActivity extends BaseActivity {
     };
 
     private void initData() {
+        // 用户已经点了「取消」（或用 BACK 关掉了报错框）：别再自动重拉，
+        // 否则一进首页又打一轮网络、又弹一次同样的框，看起来就是「永远关不掉」
+        if (configFailed) {
+            showConfigFailed(null);
+            return;
+        }
         if (dataInitOk && jarInitOk) {
             sourceViewModel.getSort(ApiConfig.get().getHomeSourceBean().getKey());
             // 「启动直接进直播」也走频道表：开机自动播上次那个台，
@@ -2331,7 +2355,6 @@ public class HomeActivity extends BaseActivity {
             return;
         }
         ApiConfig.get().loadConfig(useCacheConfig, new ApiConfig.LoadConfigCallback() {
-            TipDialog dialog = null;
 
             @Override
             public void retry() {
@@ -2345,6 +2368,7 @@ public class HomeActivity extends BaseActivity {
 
             @Override
             public void success() {
+                configFailed = false;
                 dataInitOk = true;
                 if (ApiConfig.get().getSpider().isEmpty()) jarInitOk = true;
                 mHandler.postDelayed(new Runnable() {
@@ -2357,7 +2381,8 @@ public class HomeActivity extends BaseActivity {
 
             @Override
             public void error(String msg) {
-                if (msg.equalsIgnoreCase("-1")) {
+                final String raw = msg == null ? "" : msg;
+                if (raw.equalsIgnoreCase("-1")) {
                     mHandler.post(new Runnable() {
                         @Override
                         public void run() {
@@ -2368,49 +2393,46 @@ public class HomeActivity extends BaseActivity {
                     });
                     return;
                 }
+                final String tip = humanizeConfigError(raw);
                 mHandler.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (dialog == null)
-                            dialog = new TipDialog(HomeActivity.this, msg, getString(R.string.hm_retry), getString(R.string.hm_cancel), new TipDialog.OnListener() {
-                                @Override
-                                public void left() {
-                                    mHandler.post(new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            initData();
-                                            dialog.hide();
-                                        }
-                                    });
-                                }
+                        if (isFinishing() || isDestroyed()) return;
+                        // 重试一次就会再走一遍 loadConfig，以前每次都比着 dialog==null
+                        // 新建一个，旧的那个只 hide() 不 dismiss —— 弹窗永远显示着、
+                        // 焦点却落在被盖住的那一层，表现就是「框关不掉、按返回直接退出 App」。
+                        dismissTipDialog();
+                        tipDialog = new TipDialog(HomeActivity.this, tip,
+                                getString(R.string.hm_retry), getString(R.string.hm_cancel),
+                                new TipDialog.OnListener() {
+                                    /** 重试：关掉这个框再重新拉一次配置 */
+                                    @Override
+                                    public void left() {
+                                        dismissTipDialog();
+                                        configFailed = false;
+                                        dataInitOk = false;
+                                        jarInitOk = false;
+                                        mHandler.post(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                initData();
+                                            }
+                                        });
+                                    }
 
-                                @Override
-                                public void right() {
-                                    dataInitOk = true;
-                                    jarInitOk = true;
-                                    mHandler.post(new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            initData();
-                                            dialog.hide();
-                                        }
-                                    });
-                                }
+                                    /** 取消：不再重拉，落到「接口不可用」的空态，用户还能去换源/改用直播 */
+                                    @Override
+                                    public void right() {
+                                        showConfigFailed(raw);
+                                    }
 
-                                @Override
-                                public void cancel() {
-                                    dataInitOk = true;
-                                    jarInitOk = true;
-                                    mHandler.post(new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            initData();
-                                            dialog.hide();
-                                        }
-                                    });
-                                }
-                            });
-                        if (!dialog.isShowing()) dialog.show();
+                                    /** 遥控器 BACK（弹窗自己消费掉）：和「取消」同义，绝不能变成退出 App */
+                                    @Override
+                                    public void cancel() {
+                                        showConfigFailed(raw);
+                                    }
+                                });
+                        tipDialog.show();
                     }
                 });
             }
@@ -2418,6 +2440,73 @@ public class HomeActivity extends BaseActivity {
     }
 
     boolean useCacheConfig = false;
+
+    /** 接口报错弹窗：全屏只有一个实例，重试时不叠加，关的时候真 dismiss */
+    private TipDialog tipDialog;
+    /** 配置彻底失败（用户点了取消）：别再自动重拉，等用户换源或改地址 */
+    private boolean configFailed = false;
+
+    /** 关掉当前接口报错弹窗（重复调用安全） */
+    private void dismissTipDialog() {
+        try {
+            if (tipDialog != null && tipDialog.isShowing()) tipDialog.dismiss();
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
+        tipDialog = null;
+    }
+
+    /**
+     * 把底层异常文案翻成人话。
+     * ApiConfig 抛的是「解析配置失败」「拉取配置失败\nxxx」这种，直接摆到电视上
+     * 用户看不懂也不知道下一步该干什么。
+     */
+    private String humanizeConfigError(String msg) {
+        if (msg == null) return "";
+        if (msg.contains("解析配置失败")) {
+            // 后面跟的是具体原因（多仓线路全拉不到 / 配置里没有站点列表），别丢
+            String detail = msg.replace("解析配置失败", "").trim();
+            String body = getString(R.string.v8_cfg_fail_body);
+            return detail.isEmpty() ? body : body + "\n" + detail;
+        }
+        if (msg.contains("拉取配置失败")) {
+            String detail = msg.replace("拉取配置失败", "").trim();
+            return detail.isEmpty()
+                    ? getString(R.string.v8_cfg_fetch_fail_body)
+                    : getString(R.string.v8_cfg_fetch_fail_body) + "\n" + detail;
+        }
+        return msg;
+    }
+
+    /**
+     * 配置彻底失败后的落地态。
+     *
+     * <p>以前「取消」是把 dataInitOk/jarInitOk 直接置 true，然后立刻拿一个不存在的
+     * 首页站点去 getSort —— 屏幕上什么都刷不出来，用户以为没反应，顺手按 BACK，
+     * 落到 doExit() 里就成了「再按一次退出」，于是「点取消 = 退出 App」。
+     * 现在改成：关掉弹窗、把空态和下一步写清楚，把去留交给用户。
+     */
+    private void showConfigFailed(String raw) {
+        configFailed = true;
+        dataInitOk = true;
+        jarInitOk = true;
+        mHandler.removeCallbacks(mInitTimeoutRun);
+        dismissTipDialog();
+        if (!TextUtils.isEmpty(raw)) LOG.e("echo---config failed: " + raw);
+        try {
+            refreshEmpty();          // 骨架 + 空海报墙，不再拿空站点去打网络
+            paintHeroNone();
+            tvHeroTag.setText(getString(R.string.v8_hero_fail_tag));
+            setHeroTitle(getString(R.string.v8_hero_fail_title));
+            tvHeroMeta.setText("");
+            tvHeroDesc.setText(getString(R.string.v8_hero_fail_desc));
+            hintBar.setVisibility(View.VISIBLE);
+            hintBar.setAlpha(1f);
+            hintBar.setText(R.string.v8_hint_home_fail);
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
+    }
 
     private void initViewPager(AbsSortXml absXml) {
         fragments.clear();
@@ -2586,9 +2675,13 @@ public class HomeActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        dismissTipDialog();
         EventBus.getDefault().unregister(this);
-        AppManager.getInstance().appExit(0);
-        ControlManager.get().stopServer();
+        // 只有 doExit()（用户连按两次 BACK）才真的杀进程。
+        // 以前只要首页被系统销毁就 appExit()，于是「设置里改完接口返回首页」
+        // （那边先 finishAllActivity 再起新首页）会把刚起来的首页一起杀掉——
+        // 用户看到的就是「点一下就退出 App」。
+        if (exiting) AppManager.getInstance().appExit(0);
     }
 
     // =====================================================================
@@ -2599,6 +2692,13 @@ public class HomeActivity extends BaseActivity {
         List<SourceBean> sites = new ArrayList<>();
         for (SourceBean sb : ApiConfig.get().getSourceBeanList()) {
             if (sb.getHide() == 0) sites.add(sb);
+        }
+        if (sites.isEmpty()) {
+            // 配置压根没解析出来时，换源列表也是空的：这里再弹一个空弹层等于把路堵死。
+            // 直接把用户送进设置页，让他能把接口地址改回来（这是唯一的自救出口）。
+            Toast.makeText(mContext, getString(R.string.v8_cfg_no_sites), Toast.LENGTH_LONG).show();
+            jumpActivity(SettingActivity.class);
+            return;
         }
         if (sites.size() > 0) {
             SelectDialog<SourceBean> dialog = new SelectDialog<>(HomeActivity.this);

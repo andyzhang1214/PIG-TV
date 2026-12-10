@@ -84,9 +84,9 @@ public class ApiDialog extends BaseDialog {
         inputEPG.setText(isDefaultEpg(savedEpg) ? DEFAULT_EPG : savedEpg);
 
         // 推荐源胶囊：点一下 = 填入地址 + 直接走「确定」，少一步
-        bindQuickSource(R.id.quickSrc0, QUICK[0]);
-        bindQuickSource(R.id.quickSrc1, QUICK[1]);
-        bindQuickSource(R.id.quickSrc2, QUICK[2]);
+        for (int i = 0; i < QUICK_IDS.length && i < QUICK.length; i++) {
+            bindQuickSource(QUICK_IDS[i], QUICK[i]);
+        }
         markActiveQuick(Hawk.get(HawkConfig.API_URL, ""));
 
         findViewById(R.id.inputSubmit).setOnClickListener(new View.OnClickListener() {
@@ -186,12 +186,25 @@ public class ApiDialog extends BaseDialog {
     /**
      * 内置推荐源。地址由用户指定，原样写入，不自行替换。
      * 顺序 = 优先级：饭太硬是当前默认内置源（strings.xml 的 app_source），排第一。
-     * 与手机端 assets/phone/index.html 里的 QUICK_SRC 保持同一份名单。
+     * 与手机端 assets/phone/index.html 里的 QUICK_SRC 保持同一份名单（同名同序）。
+     * 前 3 个是老内置；后 4 个是 1.4.2 实测通过的第三方配置：
+     *   老刘备/liucn（jar 型 + 注释头）、小马（BOM）、小盒子（大写 md5）、高天流云（相对 jar + 大量 JS 站）、
+     *   duo 多仓（{"urls":[...]} 壳，靠 expandRepo 展开）。
+     * 名字要短：胶囊宽 165mm ≈ 10 个 16mm 汉字，超了会被 ellipsize 吞字。
      */
     private static final String[][] QUICK = new String[][]{
             {"盒子迷·饭太硬", "https://盒子迷.top/饭太硬"},
+            {"盒子迷·禁止贩卖", "https://盒子迷.top/禁止贩卖"},
             {"liucn 综合", "https://raw.liucn.cc/box/m.json"},
-            {"盒子迷·禁止贩卖", "https://盒子迷.top/禁止贩卖"}
+            {"小马", "https://szyyds.cn/tv/x.json"},
+            {"小盒子", "http://xhztv.top/xhz"},
+            {"高天流云", "https://raw.githubusercontent.com/gaotianliuyun/gao/master/js.json"},
+            {"多仓示例", "https://700sjro44343.vicp.fun/vip/0601/duo.txt"}
+    };
+
+    private static final int[] QUICK_IDS = new int[]{
+            R.id.quickSrc0, R.id.quickSrc1, R.id.quickSrc2, R.id.quickSrc3,
+            R.id.quickSrc4, R.id.quickSrc5, R.id.quickSrc6
     };
 
     /** 把某个胶囊绑上推荐源：点一下 = 名字和地址一起填好 + 直接提交 */
@@ -215,9 +228,8 @@ public class ApiDialog extends BaseDialog {
      */
     private void markActiveQuick(String currentApi) {
         String cur = normUrl(currentApi);
-        int[] ids = new int[]{R.id.quickSrc0, R.id.quickSrc1, R.id.quickSrc2};
-        for (int i = 0; i < ids.length; i++) {
-            TextView tv = findViewById(ids[i]);
+        for (int i = 0; i < QUICK_IDS.length && i < QUICK.length; i++) {
+            TextView tv = findViewById(QUICK_IDS[i]);
             if (tv != null) tv.setSelected(!cur.isEmpty() && cur.equals(normUrl(QUICK[i][1])));
         }
     }
