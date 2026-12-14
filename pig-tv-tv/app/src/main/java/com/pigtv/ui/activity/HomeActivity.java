@@ -47,6 +47,7 @@ import com.pigtv.ui.adapter.HomeCatAdapter;
 import com.pigtv.ui.adapter.HomeLineAdapter;
 import com.pigtv.ui.adapter.HomePageAdapter;
 import com.pigtv.ui.adapter.SelectDialogAdapter;
+import com.pigtv.ui.dialog.CrashDialog;
 import com.pigtv.ui.dialog.SelectDialog;
 import com.pigtv.ui.dialog.SiteProbe;
 import com.pigtv.ui.dialog.TipDialog;
@@ -56,6 +57,7 @@ import com.pigtv.ui.tv.widget.DefaultTransformer;
 import com.pigtv.ui.tv.widget.FixedSpeedScroller;
 import com.pigtv.ui.tv.widget.NoScrollViewPager;
 import com.pigtv.util.AppManager;
+import com.pigtv.util.CrashHandler;
 import com.pigtv.util.DefaultConfig;
 import com.pigtv.util.HawkConfig;
 import com.pigtv.util.ImgUtil;
@@ -368,6 +370,35 @@ public class HomeActivity extends BaseActivity {
         // 用户点「切换源」时直接命中，不用对着一排「检测中」等一分钟。
         // 内部会等配置/站点列表就绪再开始，不会拿空表白跑。
         SiteProbe.warm(this);
+        checkLastCrash();
+    }
+
+    /**
+     * 上次启动崩了就把堆栈摆到屏幕上。
+     * <p>
+     * 电视上没有 adb，用户也不会去翻 Download 目录 —— 日志写了等于没写。
+     * 这里等首屏铺好（1.8s，避开配置加载和换源弹窗抢焦点）再弹一次；
+     * CrashHandler.consumeLast 读完会把文件改名，所以同一次崩溃只弹一次。
+     * 弹不出来就算了，绝不能因为「展示崩溃」把 App 再搞崩一次。
+     */
+    private void checkLastCrash() {
+        final String last;
+        try {
+            last = CrashHandler.consumeLast(this);
+        } catch (Throwable t) {
+            return;
+        }
+        if (last == null || last.trim().isEmpty()) return;
+        mHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing()) return;
+                try {
+                    new CrashDialog(HomeActivity.this, last).show();
+                } catch (Throwable ignored) {
+                }
+            }
+        }, 1800L);
     }
 
     @Override

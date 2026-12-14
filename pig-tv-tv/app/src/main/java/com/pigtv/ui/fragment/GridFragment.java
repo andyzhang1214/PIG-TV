@@ -394,7 +394,19 @@ public class GridFragment extends BaseLazyFragment {
     }
 
     private void initData() {
-    	if (ApiConfig.get().getHomeSourceBean().getApi()==null) {
+        // 这里原来是一串裸调用：getHomeSourceBean() 为空、getApi() 为空、sortData 为空，
+        // 任意一个踩空都是 NPE。电视系统多半没有「已停止运行」对话框，
+        // 用户看到的就是「切到影视就闪退」，连日志都不知道去哪拿。
+        if (sortData == null) {
+            showEmpty();
+            return;
+        }
+        SourceBean home = null;
+        try {
+            home = ApiConfig.get().getHomeSourceBean();
+        } catch (Throwable ignored) {
+        }
+        if (home == null || home.getApi() == null) {
             showEmpty();
             return;
         }

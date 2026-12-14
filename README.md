@@ -23,8 +23,8 @@
 
 | 资产文件 | 端 | 适用 |
 |---|---|---|
-| `PTV-1.4.2-VOD-64bit.apk` | 点播 | arm64-v8a —— 近几年的大屏盒子、智能电视（首选） |
-| `PTV-1.4.2-VOD-32bit.apk` | 点播 | armeabi-v7a —— 老盒子、老电视 |
+| `PTV-1.4.3-VOD-64bit.apk` | 点播 | arm64-v8a —— 近几年的大屏盒子、智能电视（首选） |
+| `PTV-1.4.3-VOD-32bit.apk` | 点播 | armeabi-v7a —— 老盒子、老电视 |
 | `PLIVE-1.4.1-LIVE-64bit.apk` | 直播 | arm64-v8a |
 | `PLIVE-1.4.1-LIVE-32bit.apk` | 直播 | armeabi-v7a |
 | `PTV-1.2.4-Phone-universal.apk` | 点播（手机） | arm64-v8a + armeabi-v7a 通包，界面按触屏重做 |

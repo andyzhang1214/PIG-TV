@@ -56,7 +56,12 @@ public class GridAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
         final View root = helper.itemView;
         root.setScaleX(1f);
         root.setScaleY(1f);
-        final TextView ring = helper.getView(R.id.vRing);
+        // vRing 是「一层带描边的 View」，不是 TextView —— item_grid_v8.xml 里
+        // 为了画 v8_poster_ring 已经把它从 TextView 换成了 View。
+        // 这里如果还按 TextView 接，helper.getView 返回的 View 会在赋值处插一条
+        // checkcast，一绑数据就 ClassCastException（影视页必崩，跟网络/站点无关）。
+        // 下面只用到 setVisibility / setAlpha / animate，全是 View 的方法，用 View 正好。
+        final View ring = helper.getView(R.id.vRing);
         if (ring != null) {
             // 环常挂着、只改透明度：焦点切换时才不会有「啪」地弹出来的观感。
             // 卡片外层不再画自己的边框（以前 root 还挂了一个 v8_grid_ring 描边，

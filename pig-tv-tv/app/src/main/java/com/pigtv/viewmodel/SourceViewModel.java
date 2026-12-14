@@ -447,6 +447,12 @@ public class SourceViewModel extends ViewModel {
 
     public void getList(MovieSort.SortData sortData, int page, ListCallback cb) {
         SourceBean homeSourceBean = ApiConfig.get().getHomeSourceBean();
+        // 配置没加载完 / 站点被换掉时这里会是 null，直接 .getType() 就是主线程 NPE，
+        // 表现正是「切到影视就闪退」。空结果让上层走 showEmpty，不崩。
+        if (homeSourceBean == null || sortData == null) {
+            deliverList(null, cb);
+            return;
+        }
         int type = homeSourceBean.getType();
         if (type == 3) {
             spThreadPool.execute(new Runnable() {

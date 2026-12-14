@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 上次崩溃回看：给用户一个「不用翻文件就能看到原因」的窗口。
+     堆栈可能几十行，所以正文放在 ScrollView 里，遥控器上下键可以翻。
+     底板是深色（shape_dialog_bg_main = #F2131218），所以这里全部用浅色字。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="@dimen/vs_640"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/shape_dialog_bg_main"
+        android:orientation="vertical"
+        android:padding="@dimen/vs_30">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="上次启动崩溃了"
+            android:textColor="@color/color_FFFFFF_90"
+            android:textSize="@dimen/ts_24" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/vs_10"
+            android:text="把这段拍下来发给开发者，就能直接定位。完整日志：Download/PTV-崩溃日志.old.txt"
+            android:textColor="@color/color_FFFFFF_50"
+            android:textSize="@dimen/ts_14" />
+
+        <ScrollView
+            android:id="@+id/crashScroll"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/vs_440"
+            android:layout_marginTop="@dimen/vs_15"
+            android:background="#1FFFFFFF"
+            android:focusable="true"
+            android:padding="@dimen/vs_10"
+            android:scrollbars="vertical">
+
+            <TextView
+                android:id="@+id/crashText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:lineSpacingMultiplier="1.25"
+                android:textColor="@color/color_FFFFFF_80"
+                android:textSize="@dimen/ts_14"
+                tools:text="java.lang.NullPointerException: ..." />
+        </ScrollView>
+
+        <TextView
+            android:id="@+id/okBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="@dimen/vs_20"
+            android:background="@drawable/button_dialog_main"
+            android:focusable="true"
+            android:gravity="center"
+            android:padding="@dimen/vs_10"
+            android:text="知道了"
+            android:textColor="@color/color_FFFFFF"
+            android:textSize="@dimen/ts_22" />
+
+    </LinearLayout>
+</FrameLayout>
