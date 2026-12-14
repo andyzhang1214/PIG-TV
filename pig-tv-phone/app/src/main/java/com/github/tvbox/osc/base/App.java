@@ -213,29 +213,14 @@ public class App extends MultiDexApplication {
         return dashData;
     }
 
+    /**
+     * 原来的 12345 端口 AndServer：只 build + startup，**一个 controller 都没注册**，
+     * 任何请求都是 404。它却是对局域网真实监听的（NanoHTTPD 之外多开一个口），
+     * 等于白送一个端口给同网段扫描。真正的遥控台是 ControlManager 起的 9978，
+     * 这里直接停掉，方法保留为空实现，避免调用方改动。
+     */
     public static void startWebserver() {
-        if (server != null) return;
-        server = AndServer
-                .webServer(instance)
-                .port(12345)
-                .timeout(60, TimeUnit.SECONDS)
-                .listener(new Server.ServerListener() {
-                    @Override
-                    public void onStarted() {
-
-                    }
-
-                    @Override
-                    public void onStopped() {
-
-                    }
-
-                    @Override
-                    public void onException(Exception e) {
-
-                    }
-                }).build();
-        server.startup();
+        // no-op：见方法注释，12345 空服务已移除
     }
 
     public static void post(Runnable runnable) {

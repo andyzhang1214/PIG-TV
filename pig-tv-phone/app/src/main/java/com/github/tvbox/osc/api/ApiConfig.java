@@ -55,6 +55,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -75,6 +76,11 @@ public class ApiConfig {
 
     private static ApiConfig instance;
     private final LinkedHashMap<String, SourceBean> sourceBeanList;
+    /**
+     * 保护 sourceBeanList / parseBeanList 的读写。
+     * <p>parseJson 在后台线程跑，UI 线程随时遍历；变更加锁 + getter 只给副本。
+     */
+    private static final Object CFG_LOCK = new Object();
     private SourceBean mHomeSource;
     private ParseBean mDefaultParse;
     private final List<LiveChannelGroup> liveChannelGroupList;
@@ -664,7 +670,7 @@ public class ApiConfig {
                     useMd5 = "";
                     if (part.exists()) part.delete();
                 }
-                r = JarFetcher.fetch(jarTarget, part, useMd5);
+                r = JarFetcher.fetchOrMirror(jarTarget, part, useMd5);
                 if (healDiag.length() > 0) {
                     if (r.diag == null) r.diag = "";
                     r.diag = healDiag + r.diag;
@@ -986,6 +992,31 @@ public class ApiConfig {
      * 展开多仓壳。依次试每条线路，第一条能解析出 sites 的就用；
      * 上次跑通的线路记在 Hawk 里，下次先试它，避免每次都先撞一遍坏线路。
      */
+    /**
+     * 多仓单条线路专用客户端：10 秒硬超时。
+     * 原来走 OkGo 全局配置（无显式超时），而 expandRepo 是串行试线路的，
+     * 几十条线路全挂时配置页会转圈十几分钟。
+     */
+    private static volatile okhttp3.OkHttpClient repoClient;
+
+    private static okhttp3.OkHttpClient repoClient() {
+        if (repoClient == null) {
+            synchronized (ApiConfig.class) {
+                if (repoClient == null) {
+                    repoClient = OkGo.getInstance().getOkHttpClient().newBuilder()
+                            .connectTimeout(6, TimeUnit.SECONDS)
+                            .readTimeout(8, TimeUnit.SECONDS)
+                            .callTimeout(10, TimeUnit.SECONDS)
+                            .build();
+                }
+            }
+        }
+        return repoClient;
+    }
+
+    /** 多仓展开的总时间预算 */
+    private static final long REPO_TOTAL_BUDGET_MS = 75_000L;
+
     private JsonObject expandRepo(String apiUrl, JsonObject shell, int depth) {
         List<String> lines = new ArrayList<>();
         try {
@@ -1019,7 +1050,15 @@ public class ApiConfig {
         }
 
         String firstError = "";
+        long deadline = System.currentTimeMillis() + REPO_TOTAL_BUDGET_MS;
+        int tried = 0;
         for (String line : lines) {
+            if (System.currentTimeMillis() > deadline) {
+                LOG.i("echo---多仓展开超预算，已试 " + tried + "/" + lines.size() + " 条");
+                if (firstError.isEmpty()) firstError = "线路太多，试了 " + tried + " 条都没通";
+                break;
+            }
+            tried++;
             try {
                 JsonObject sub = loadRepoLine(line, depth + 1);
                 if (sub != null && (sub.has("sites") || sub.has("video"))) {
@@ -1071,6 +1110,7 @@ public class ApiConfig {
         String rawBody;
         try {
             okhttp3.Response raw = OkGo.<String>get(line)
+                    .client(repoClient())
                     .headers("User-Agent", userAgent)
                     .headers("Accept", requestAccept)
                     .execute();
@@ -1114,15 +1154,34 @@ public class ApiConfig {
         new android.os.Handler(android.os.Looper.getMainLooper()).post(r);
     }
 
-    /** 写配置缓存：目录先建、旧文件先删。写失败不抛，缓存坏了下次会重拉 */
+    /**
+     * 写配置缓存：先写 .tmp 再 rename。
+     * <p>
+     * 原来是「先 delete 再写」——写一半失败（磁盘满、进程被杀）就既没有新缓存
+     * 也没有旧缓存，下次冷启动只能干等网络。rename 在同一个分区内是原子的。
+     */
     private void writeCache(File cache, String json) {
+        if (json == null || json.isEmpty()) return;
+        File tmp = null;
         try {
             File dir = cache.getParentFile();
             if (dir != null && !dir.exists()) dir.mkdirs();
-            if (cache.exists()) cache.delete();
-            writeText(cache, json);
+            tmp = new File(cache.getAbsolutePath() + ".tmp");
+            writeText(tmp, json);
+            if (cache.exists() && !cache.delete()) {
+                writeText(cache, json);
+                return;
+            }
+            if (!tmp.renameTo(cache)) {
+                writeText(cache, json);
+            }
         } catch (Throwable th) {
             th.printStackTrace();
+        } finally {
+            if (tmp != null && tmp.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
         }
     }
 
@@ -1137,19 +1196,21 @@ public class ApiConfig {
     }
 
     private static String readText(File f) throws Throwable {
-        BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
         StringBuilder sb = new StringBuilder();
-        String s;
-        while ((s = br.readLine()) != null) sb.append(s).append("\n");
-        br.close();
+        // try-with-resources：异常路径也要关流
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(new FileInputStream(f), "UTF-8"))) {
+            String s;
+            while ((s = br.readLine()) != null) sb.append(s).append('\n');
+        }
         return sb.toString();
     }
 
     private static void writeText(File f, String body) throws Throwable {
-        FileOutputStream fos = new FileOutputStream(f);
-        fos.write(body.getBytes("UTF-8"));
-        fos.flush();
-        fos.close();
+        try (FileOutputStream fos = new FileOutputStream(f)) {
+            fos.write(body.getBytes("UTF-8"));
+            fos.flush();
+        }
     }
 
     /** 把单个采集接口包成「一站配置」。type 0 = XML(videolist)，1 = JSON(detail) */
@@ -1280,7 +1341,6 @@ public class ApiConfig {
         //      jar 也跟着换了，旧站点里 type=3 的站点没有对应 class →
         //      列表全是空的（用户报的"线路里的片源显示不出来"）。
         // 两个症状同一个根因，都在这一行。
-        sourceBeanList.clear();
         mHomeSource = null;
         SourceBean firstSite = null;
         jsSiteSkipped = 0;
@@ -1296,39 +1356,63 @@ public class ApiConfig {
             sites = infoJson.getAsJsonArray("sites");
         if (sites == null)
             throw new IllegalStateException("配置里没有站点列表");
-        for (JsonElement opt : sites) {
-            JsonObject obj = (JsonObject) opt;
-            // 本机这版 quickjs 求值 ES module 时会在 native 层 SIGSEGV
-            // （evaluateModule → JS_GetModuleExport），进程直接死，Java 层 catch 拦不住。
-            // JS 爬虫站点一律不建，宁可少几个站，也不能让用户点一下就闪退。
-            if (isJsSite(obj)) {
-                jsSiteSkipped++;
-                continue;
+        // 逐站容错：第三方配置里「某个站点少 key / type 写成字符串 / api 是 null」
+        // 非常常见。以前这里直接 get("key").getAsString()，一条脏数据就把整份配置
+        // 判成失败，用户只看到「解析配置失败」。现在单站异常只跳过它自己。
+        int badSite = 0;
+        synchronized (CFG_LOCK) {
+            sourceBeanList.clear();
+            for (JsonElement opt : sites) {
+                if (opt == null || !opt.isJsonObject()) {
+                    badSite++;
+                    continue;
+                }
+                JsonObject obj = opt.getAsJsonObject();
+                // 本机这版 quickjs 求值 ES module 时会在 native 层 SIGSEGV
+                // （evaluateModule → JS_GetModuleExport），进程直接死，Java 层 catch 拦不住。
+                // JS 爬虫站点一律不建，宁可少几个站，也不能让用户点一下就闪退。
+                if (isJsSite(obj)) {
+                    jsSiteSkipped++;
+                    continue;
+                }
+                try {
+                    String siteKey = DefaultConfig.safeJsonString(obj, "key", "").trim();
+                    if (siteKey.isEmpty()) {
+                        badSite++;
+                        LOG.i("echo---跳过没有 key 的站点");
+                        continue;
+                    }
+                    SourceBean sb = new SourceBean();
+                    sb.setKey(siteKey);
+                    sb.setName(DefaultConfig.safeJsonString(obj, "name", siteKey).trim());
+                    sb.setType(DefaultConfig.safeJsonInt(obj, "type", 0));
+                    sb.setApi(DefaultConfig.safeJsonString(obj, "api", "").trim());
+                    sb.setSearchable(DefaultConfig.safeJsonInt(obj, "searchable", 1));
+                    sb.setQuickSearch(DefaultConfig.safeJsonInt(obj, "quickSearch", 1));
+                    if (siteKey.startsWith("py_")) {
+                        sb.setFilterable(1);
+                    } else {
+                        sb.setFilterable(DefaultConfig.safeJsonInt(obj, "filterable", 1));
+                    }
+                    sb.setHide(DefaultConfig.safeJsonInt(obj, "hide", 0));
+                    sb.setPlayerUrl(DefaultConfig.safeJsonString(obj, "playUrl", ""));
+                    sb.setExt(DefaultConfig.safeJsonString(obj, "ext", ""));
+                    sb.setJar(DefaultConfig.safeJsonString(obj, "jar", ""));
+                    sb.setPlayerType(DefaultConfig.safeJsonInt(obj, "playerType", -1));
+                    sb.setCategories(DefaultConfig.safeJsonStringList(obj, "categories"));
+                    sb.setClickSelector(DefaultConfig.safeJsonString(obj, "click", ""));
+                    sb.setStyle(DefaultConfig.safeJsonString(obj, "style", ""));
+                    if (firstSite == null && sb.getHide() == 0)
+                        firstSite = sb;
+                    sourceBeanList.put(siteKey, sb);
+                } catch (Throwable th) {
+                    badSite++;
+                    LOG.e("echo---跳过异常站点 " + th.getMessage());
+                }
             }
-            SourceBean sb = new SourceBean();
-            String siteKey = obj.get("key").getAsString().trim();
-            sb.setKey(siteKey);
-            sb.setName(obj.has("name")?obj.get("name").getAsString().trim():siteKey);
-            sb.setType(obj.get("type").getAsInt());
-            sb.setApi(obj.get("api").getAsString().trim());
-            sb.setSearchable(DefaultConfig.safeJsonInt(obj, "searchable", 1));
-            sb.setQuickSearch(DefaultConfig.safeJsonInt(obj, "quickSearch", 1));
-            if(siteKey.startsWith("py_")){
-                sb.setFilterable(1);
-            }else {
-                sb.setFilterable(DefaultConfig.safeJsonInt(obj, "filterable", 1));
-            }
-            sb.setHide(DefaultConfig.safeJsonInt(obj, "hide", 0));
-            sb.setPlayerUrl(DefaultConfig.safeJsonString(obj, "playUrl", ""));
-            sb.setExt(DefaultConfig.safeJsonString(obj, "ext", ""));
-            sb.setJar(DefaultConfig.safeJsonString(obj, "jar", ""));
-            sb.setPlayerType(DefaultConfig.safeJsonInt(obj, "playerType", -1));
-            sb.setCategories(DefaultConfig.safeJsonStringList(obj, "categories"));
-            sb.setClickSelector(DefaultConfig.safeJsonString(obj, "click", ""));
-            sb.setStyle(DefaultConfig.safeJsonString(obj, "style", ""));
-            if (firstSite == null && sb.getHide() == 0)
-                firstSite = sb;
-            sourceBeanList.put(siteKey, sb);
+        }
+        if (badSite > 0) {
+            LOG.i("echo---跳过 " + badSite + " 个字段不全的站点，保留 " + sourceBeanList.size() + " 个");
         }
         if (jsSiteSkipped > 0) {
             System.out.println("Sites : 跳过 " + jsSiteSkipped + " 个 JS 站点（本机 JS 引擎会崩），保留 "
@@ -1344,24 +1428,45 @@ public class ApiConfig {
         }
         // 需要使用vip解析的flag
         vipParseFlags = DefaultConfig.safeJsonStringList(infoJson, "flags");
-        // 解析地址
-        parseBeanList.clear();
-        if (infoJson.has("parses")) {
-            JsonArray parses = infoJson.get("parses").getAsJsonArray();
-            for (JsonElement opt : parses) {
-                JsonObject obj = (JsonObject) opt;
-                ParseBean pb = new ParseBean();
-                pb.setName(obj.get("name").getAsString().trim());
-                pb.setUrl(obj.get("url").getAsString().trim());
-                String ext = obj.has("ext") ? obj.get("ext").getAsJsonObject().toString() : "";
-                pb.setExt(ext);
-                pb.setType(DefaultConfig.safeJsonInt(obj, "type", 0));
-                parseBeanList.add(pb);
-            }
-            if(!parseBeanList.isEmpty()){
-                addSuperParse();
+        // 解析地址：同样逐条容错 —— 少 name/url 的解析项不该让整份配置作废
+        int badParse = 0;
+        synchronized (CFG_LOCK) {
+            parseBeanList.clear();
+            if (infoJson.has("parses") && infoJson.get("parses").isJsonArray()) {
+                JsonArray parses = infoJson.getAsJsonArray("parses");
+                for (JsonElement opt : parses) {
+                    if (opt == null || !opt.isJsonObject()) {
+                        badParse++;
+                        continue;
+                    }
+                    try {
+                        JsonObject obj = opt.getAsJsonObject();
+                        String pname = DefaultConfig.safeJsonString(obj, "name", "").trim();
+                        String purl = DefaultConfig.safeJsonString(obj, "url", "").trim();
+                        if (pname.isEmpty() || purl.isEmpty()) {
+                            badParse++;
+                            continue;
+                        }
+                        ParseBean pb = new ParseBean();
+                        pb.setName(pname);
+                        pb.setUrl(purl);
+                        String ext = "";
+                        if (obj.has("ext") && obj.get("ext").isJsonObject())
+                            ext = obj.get("ext").getAsJsonObject().toString();
+                        pb.setExt(ext);
+                        pb.setType(DefaultConfig.safeJsonInt(obj, "type", 0));
+                        parseBeanList.add(pb);
+                    } catch (Throwable th) {
+                        badParse++;
+                        LOG.e("echo---跳过异常解析项 " + th.getMessage());
+                    }
+                }
+                if (!parseBeanList.isEmpty()) {
+                    addSuperParse();
+                }
             }
         }
+        if (badParse > 0) LOG.i("echo---跳过 " + badParse + " 个字段不全的解析项");
         // 获取默认解析
         if (parseBeanList != null && parseBeanList.size() > 0) {
             String defaultParse = Hawk.get(HawkConfig.DEFAULT_PARSE, "");
@@ -1872,9 +1977,11 @@ public class ApiConfig {
     }
 
     public SourceBean getSource(String key) {
-        if (!sourceBeanList.containsKey(key))
-            return null;
-        return sourceBeanList.get(key);
+        synchronized (CFG_LOCK) {
+            if (!sourceBeanList.containsKey(key))
+                return null;
+            return sourceBeanList.get(key);
+        }
     }
 
     public void setSourceBean(SourceBean sourceBean) {
@@ -1895,11 +2002,20 @@ public class ApiConfig {
     }
 
     public List<SourceBean> getSourceBeanList() {
-        return new ArrayList<>(sourceBeanList.values());
+        synchronized (CFG_LOCK) {
+            return new ArrayList<>(sourceBeanList.values());
+        }
     }
 
+    /**
+     * 必须返回副本：UI 线程（播放页、解析弹窗、VodController）在遍历，
+     * 而后台 parseJson 会 clear() + 重填。以前直接返回内部 list，
+     * 切源瞬间进播放页就会 ConcurrentModificationException。
+     */
     public List<ParseBean> getParseBeanList() {
-        return parseBeanList;
+        synchronized (CFG_LOCK) {
+            return new ArrayList<>(parseBeanList);
+        }
     }
 
     public List<String> getVipParseFlags() {

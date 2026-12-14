@@ -14,8 +14,9 @@ android {
         // 1.4.1：接口框支持直填单个采集接口（api.php/provide/vod 这类）与多行批量粘贴
         // 1.4.2：多仓配置（urls 壳）展开 + 第三方配置兼容（注释头/BOM/相对 jar/大写 md5）+ 推荐源扩到 7 个
         // 1.4.3：修 1.4.2 影视页必崩（vRing 由 TextView 改 View 后 adapter 仍强转）+ 崩溃日志回看
-        versionCode 1143
-        versionName "1.4.3"
+        // 1.4.4：9978 路径穿越修复 + 站点解析逐站容错 + 配置列表并发修复 + 直播页 Handler 泄漏
+        versionCode 1144
+        versionName "1.4.4"
         multiDexEnabled true
         //设置room的Schema的位置
         javaCompileOptions {

@@ -2352,6 +2352,9 @@ public class HomeActivity extends BaseActivity {
                         mHandler.postDelayed(new Runnable() {
                             @Override
                             public void run() {
+                                // 回调可能在用户已经离开首页之后才回来（下载慢 / 反复切页），
+                                // 这时候再 initData() 就是往已销毁的 View 上写 → BadToken / NPE。
+                                if (isFinishing() || isDestroyed()) return;
                                 if (!useCacheConfig) {
                                     Toast.makeText(HomeActivity.this, getString(R.string.hm_ok), Toast.LENGTH_SHORT).show();
                                 }
@@ -2376,6 +2379,7 @@ public class HomeActivity extends BaseActivity {
                         mHandler.postDelayed(new Runnable() {
                             @Override
                             public void run() {
+                                if (isFinishing() || isDestroyed()) return;
                                 Toast.makeText(HomeActivity.this, shown, Toast.LENGTH_LONG).show();
                                 initData();
                             }
@@ -2392,6 +2396,7 @@ public class HomeActivity extends BaseActivity {
                 mHandler.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (isFinishing() || isDestroyed()) return;
                         initData();
                     }
                 });
@@ -2405,6 +2410,7 @@ public class HomeActivity extends BaseActivity {
                 mHandler.postDelayed(new Runnable() {
                     @Override
                     public void run() {
+                        if (isFinishing() || isDestroyed()) return;
                         initData();
                     }
                 }, 50);

@@ -13,6 +13,7 @@ import com.pigtv.api.ApiConfig;
 import com.pigtv.event.ServerEvent;
 import com.pigtv.util.FileUtils;
 import com.pigtv.util.HawkConfig;
+import com.pigtv.util.LOG;
 import com.pigtv.util.OkGoHelper;
 import com.orhanobut.hawk.Hawk;
 import com.google.gson.Gson;
@@ -180,17 +181,19 @@ public class RemoteServer extends NanoHTTPD {
                 } else if (fileName.startsWith("/file/")) {
                     try {
                         String f = fileName.substring(6);
-                        String root = Environment.getExternalStorageDirectory().getAbsolutePath();
-                        String file = root + "/" + f;
-                        File localFile = new File(file);
+                        File localFile = safeResolve(f);
+                        if (localFile == null) {
+                            // 越界（../ 穿到 /data/data/<包名> 之类）：一律拒绝，别回显真实路径
+                            return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.FORBIDDEN, NanoHTTPD.MIME_PLAINTEXT, "Forbidden");
+                        }
                         if (localFile.exists()) {
                             if (localFile.isFile()) {
                                 return NanoHTTPD.newChunkedResponse(NanoHTTPD.Response.Status.OK, "application/octet-stream", new FileInputStream(localFile));
                             } else {
-                                return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, NanoHTTPD.MIME_PLAINTEXT, fileList(root, f));
+                                return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, NanoHTTPD.MIME_PLAINTEXT, fileList(Environment.getExternalStorageDirectory().getAbsolutePath(), f));
                             }
                         } else {
-                            return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.INTERNAL_ERROR, NanoHTTPD.MIME_PLAINTEXT, "File " + file + " not found!");
+                            return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.INTERNAL_ERROR, NanoHTTPD.MIME_PLAINTEXT, "File not found!");
                         }
                     } catch (Throwable th) {
                         return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.INTERNAL_ERROR, NanoHTTPD.MIME_PLAINTEXT, th.getMessage());
@@ -251,12 +254,13 @@ public class RemoteServer extends NanoHTTPD {
                                 String fn = params.get(k);
                                 String tmpFile = files.get(k);
                                 File tmp = new File(tmpFile);
-                                String root = Environment.getExternalStorageDirectory().getAbsolutePath();
-                                File file = new File(root + "/" + path + "/" + fn);
+                                File file = safeResolve((path == null ? "" : path) + "/" + (fn == null ? "" : fn));
+                                if (file == null) continue;
                                 if (file.exists()) file.delete();
                                 if (tmp.exists()) {
                                     if (fn.toLowerCase().endsWith(".zip")) {
-                                        unzip(tmp, root + "/" + path);
+                                        File dst = safeResolve(path == null ? "" : path);
+                                        if (dst != null) unzip(tmp, dst.getAbsolutePath());
                                     } else {
                                         FileUtils.copyFile(tmp, file);
                                     }
@@ -268,26 +272,32 @@ public class RemoteServer extends NanoHTTPD {
                     } else if (fileName.equals("/newFolder")) {
                         String path = params.get("path");
                         String name = params.get("name");
-                        String root = Environment.getExternalStorageDirectory().getAbsolutePath();
-                        File file = new File(root + "/" + path + "/" + name);
+                        File file = safeResolve((path == null ? "" : path) + "/" + (name == null ? "" : name));
+                        if (file == null) {
+                            return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.FORBIDDEN, NanoHTTPD.MIME_PLAINTEXT, "Forbidden");
+                        }
                         if (!file.exists()) {
                             file.mkdirs();
-                            File flag = new File(root + "/" + path + "/" + name + "/.tvbox_folder");
+                            File flag = new File(file, ".tvbox_folder");
                             if (!flag.exists()) flag.createNewFile();
                         }
                         return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, NanoHTTPD.MIME_PLAINTEXT, "OK");
                     } else if (fileName.equals("/delFolder")) {
                         String path = params.get("path");
-                        String root = Environment.getExternalStorageDirectory().getAbsolutePath();
-                        File file = new File(root + "/" + path);
+                        File file = safeResolve(path);
+                        if (file == null) {
+                            return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.FORBIDDEN, NanoHTTPD.MIME_PLAINTEXT, "Forbidden");
+                        }
                         if (file.exists()) {
                             FileUtils.recursiveDelete(file);
                         }
                         return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, NanoHTTPD.MIME_PLAINTEXT, "OK");
                     } else if (fileName.equals("/delFile")) {
                         String path = params.get("path");
-                        String root = Environment.getExternalStorageDirectory().getAbsolutePath();
-                        File file = new File(root + "/" + path);
+                        File file = safeResolve(path);
+                        if (file == null) {
+                            return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.FORBIDDEN, NanoHTTPD.MIME_PLAINTEXT, "Forbidden");
+                        }
                         if (file.exists()) {
                             file.delete();
                         }
@@ -368,8 +378,39 @@ public class RemoteServer extends NanoHTTPD {
         return sdf.format(date);
     }
 
+    /**
+     * 把「相对 sdcard 的路径」解析成 File；越界一律返回 null。
+     *
+     * <p>以前所有文件接口都是 {@code root + "/" + 用户输入} 直接拼字符串，
+     * {@code GET /file/../../data/data/<包名>/files/xxx} 就能把 App 私有目录
+     * （配置缓存、网盘凭据）整份读走，{@code POST /upload?path=../../...}
+     * 还能往任意可写位置塞文件。同局域网任何设备都能利用。
+     *
+     * <p>用 {@code getCanonicalPath()} 判前缀是唯一可靠的写法：单纯过滤 {@code ".."}
+     * 会被 {@code %2e%2e}、多余斜杠、符号链接绕过。
+     *
+     * @param rel 相对 sdcard 的路径，可带或不带前导斜杠
+     * @return 落在 sdcard 内的 File；越界或异常返回 null
+     */
+    private static File safeResolve(String rel) {
+        try {
+            File root = Environment.getExternalStorageDirectory();
+            String rootPath = root.getCanonicalPath();
+            String clean = rel == null ? "" : rel.replace('\\', '/');
+            while (clean.startsWith("/")) clean = clean.substring(1);
+            File f = new File(root, clean);
+            String p = f.getCanonicalPath();
+            if (p.equals(rootPath) || p.startsWith(rootPath + File.separator)) return f;
+            LOG.i("echo---拒绝越界路径 " + rel);
+            return null;
+        } catch (Throwable th) {
+            return null;
+        }
+    }
+
     String fileList(String root, String path) {
-        File file = new File(root + "/" + path);
+        File file = safeResolve(path);
+        if (file == null) file = new File(root);
         File[] list = file.listFiles();
         JsonObject info = new JsonObject();
         info.addProperty("remote", getServerAddress().replace("http://", "clan://"));

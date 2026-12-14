@@ -3981,6 +3981,7 @@ public class PhoneBridge {
             searchCoord.shutdownNow();
             jarPool.shutdownNow();
             bgPool.shutdownNow();
+            jarWarmPool.shutdownNow();
         } catch (Throwable ignored) {
         }
     }

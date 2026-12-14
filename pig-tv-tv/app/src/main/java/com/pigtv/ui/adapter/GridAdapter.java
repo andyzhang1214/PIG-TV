@@ -107,6 +107,7 @@ public class GridAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
             	item.pic=item.pic.trim();
                 ImgUtil.load(item.pic, ivThumb, 14);
             } else {
+                ImgUtil.clear(ivThumb);
                 ivThumb.setImageResource(R.drawable.img_loading_placeholder);
             }
             return;
@@ -127,17 +128,13 @@ public class GridAdapter extends BaseQuickAdapter<Movie.Video, BaseViewHolder> {
         helper.setText(R.id.tvName, item.name);
         helper.setText(R.id.tvActor, item.actor);
         ImageView ivThumb = helper.getView(R.id.ivThumb);
-        int newWidth = ImgUtil.defaultWidth;
-        int newHeight = ImgUtil.defaultHeight;
-        if(style!=null){
-            newWidth = defaultWidth;
-            newHeight = (int)(newWidth / style.ratio);
-        }
         //由于部分电视机使用glide报错
         if (!TextUtils.isEmpty(item.pic)) {
             ImgUtil.load(item.pic, ivThumb, 14);
         } else {
-            
+            // 复用格子时，上一格的 Glide 请求可能还没回来：先取消，再放占位图，
+            // 否则那个请求回来会把占位图盖成别的片子的海报。
+            ImgUtil.clear(ivThumb);
             ivThumb.setImageResource(R.drawable.img_loading_placeholder);
         }
         applyStyleToImage(ivThumb);//动态设置宽高

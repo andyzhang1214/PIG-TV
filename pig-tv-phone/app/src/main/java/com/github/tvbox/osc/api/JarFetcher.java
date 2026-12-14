@@ -1,6 +1,7 @@
 package com.github.tvbox.osc.api;
 
 import com.github.catvod.net.SSLCompat;
+import com.github.tvbox.osc.util.LOG;
 import com.github.tvbox.osc.util.MD5;
 
 import java.io.ByteArrayOutputStream;
@@ -248,6 +249,48 @@ public final class JarFetcher {
      *
      * @param md5 接口给的 md5，空串表示不校验
      */
+    /**
+     * 先直连，失败且是 github 地址就换国内镜像再试一遍。
+     *
+     * <p>与 TV 端同一套策略：**只在配置声明了 md5 时才换源**。md5 能兜住完整性，
+     * 没 md5 时从第三方镜像装一段会当代码执行的 jar，等于把安全交给运气。
+     *
+     * <p>镜像会原样转发 Range，所以部分下载的 .part 能接着续，不用先删。
+     */
+    public static Result fetchOrMirror(String url, File dest, String md5) {
+        boolean canMirror = md5 != null && !md5.isEmpty() && isGithubUrl(url);
+        Result r = fetch(url, dest, md5);
+        if (r == null || r.ok || !canMirror) return r;
+        for (String m : mirrorsOf(url)) {
+            LOG.i("echo---jar 直连失败，改用镜像 " + m);
+            Result r2 = fetch(m, dest, md5);
+            if (r2 == null) continue;
+            r2.diag = "直连失败 → 镜像 " + (r2.diag == null ? "" : r2.diag);
+            if (r2.ok) return r2;
+            r = r2;
+        }
+        return r;
+    }
+
+    private static boolean isGithubUrl(String url) {
+        if (url == null) return false;
+        String u = url.toLowerCase();
+        return u.contains("//raw.githubusercontent.com/")
+                || u.contains("//github.com/")
+                || u.contains("//objects.githubusercontent.com/")
+                || u.contains("//githubusercontent.com/");
+    }
+
+    /** 国内常用的 github 加速前缀；ghfast.top 对部分仓库返回 200 + "Forbidden by black list."，所以排最后 */
+    private static String[] mirrorsOf(String url) {
+        String u = url.startsWith("http://") ? "https://" + url.substring(7) : url;
+        return new String[]{
+                "https://gh-proxy.com/" + u,
+                "https://ghproxy.net/" + u,
+                "https://ghfast.top/" + u,
+        };
+    }
+
     public static Result fetch(String url, File dest, String md5) {
         Result r = new Result();
         StringBuilder diag = new StringBuilder();

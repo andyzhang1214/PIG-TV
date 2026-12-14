@@ -116,6 +116,21 @@ public class ImgUtil {
 //                .into(view);
 //        }
 //    }
+    /**
+     * 取消这个 ImageView 上还没完成的加载，并清掉占位。
+     * <p>
+     * GridAdapter 是复用 ViewHolder 的：上一格的 Glide 请求还没回来，这一格
+     * 因为 pic 为空直接 setImageResource(占位图)，那个请求回来后会**盖掉**占位图，
+     * 表现为「没封面的片子闪出别的片子的海报」。
+     */
+    public static void clear(ImageView view) {
+        if (view == null) return;
+        try {
+            Glide.with(App.getInstance()).clear(view);
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void load(String url, ImageView view, int roundingRadius) {
         load(url, view, roundingRadius,0,0);
     }

@@ -578,6 +578,13 @@ public class LivePlayActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        // 必须清 Handler：tv_sys_timeRunnable 每 1s 自我重排、mHideChannelListRun 每 3s 重排，
+        // 不摘掉的话页面销毁后它们还在跑，下一帧就去 setText / getLayoutParams 摸已销毁的 View，
+        // 轻则泄漏这个 Activity，重则 NullPointerException 崩在后台。
+        // HomeActivity 在 onPause 里清（removeCallbacksAndMessages(null)），直播页原来一处都没有。
+        if (mHandler != null) {
+            mHandler.removeCallbacksAndMessages(null);
+        }
         if (mVideoView != null) {
             mVideoView.release();
             mVideoView = null;
